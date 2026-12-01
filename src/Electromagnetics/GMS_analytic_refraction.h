@@ -1561,6 +1561,64 @@ T analytic_sol_L01_hi_iono_f422(const T fc, const T Nmf,
     return (L01);
 }
 
+/*
+   ! Formula 4.23, page: 78
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_exp, 
+         std::int32_t which_tan, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L02_hi_iono_f423(const T fc, const T Nmf,
+                                const T beta, const T d,
+                                const T R0, T z0, const T D1) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    constexpr T C314159265358979323846264338328 = static_cast<T>(3.14159265358979323846264338328);
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T half= static_cast<T>(0.5);
+    T dnEps, ctgz0, sctgz0, sqr;
+    T bRctgz0, sqr1, sqr2, exp1; 
+    T prob1, prob2, trm1, trm2; 
+    T L02;
+    sqr     = std::sqrt(C314159265358979323846264338328*beta*R0*half);
+    if constexpr(which_tan == 1)
+    {
+        ctgz0   = one/std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        ctgz0   = one/approximated_tan<T,reg_width>(z0);
+    }
+    dnEps   = compute_delnEps_f421<T,reg_width,which_exp>(fc,Nmf,beta,d);
+    sctgz0  = ctgz0*ctgz0; 
+    bRctgz0 = beta*R0*sctgz0;
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(bRctgz0*half); 
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(bRctgz0*half);
+    }
+    sqr1 = std::sqrt(bRctgz0+two*beta*D1);
+    sqr2 = std::sqrt(bRctgz0+two*beta*d);
+    trm1 = dnEps*sqr*ctgz0*exp1; 
+    prob1 = prob_integral<T,reg_width>(sqr1);
+    prob2 = prob_integral<T,reg_width>(sqr2);
+    trm2  = prob1-prob2;
+    L02   = trm1*trm2;
+    return (L02);
+}
+
 }
 
 }
