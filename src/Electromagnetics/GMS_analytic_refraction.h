@@ -77,6 +77,102 @@ namespace
 #pragma omp declare simd simdlen(SimdLen)
 template<typename T, std::size_t reg_width, std::size_t SimdLen = reg_width / sizeof(T)>
 static inline
+constexpr T cos_estrin_scheme(T x) noexcept 
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point_v<T>, "T must be a floating-point type");
+
+    // Handle NaN and Infinity cleanly
+    if (!std::isfinite(x)) {
+        return std::numeric_limits<T>::quiet_NaN();
+    }
+
+    // Cosine is an even function: cos(-x) == cos(x)
+    x = std::abs(x);
+
+    // High-precision constants for Cody-Waite range reduction
+    // PI/2 split into high and low parts to preserve precision near multiples of PI/2
+    constexpr T INV_PI_2 = static_cast<T>(0.636619772367581343075535053490057448);
+    constexpr T PI_2_HI  = static_cast<T>(1.570796326794896557998981734272092581);
+    constexpr T PI_2_LO  = static_cast<T>(6.123233995736766035868820147291983023e-17);
+
+    // 1. Range Reduction: Find quadrant k = round(x / (pi/2))
+    const T kf = std::rint(x * INV_PI_2);
+    const auto k = static_cast<std::int64_t>(kf);
+
+    // Reduced argument r in [-pi/4, pi/4]
+    // r = (x - k * PI_2_HI) - k * PI_2_LO
+    T r = std::fma(-kf, PI_2_HI, x);
+    r = std::fma(-kf, PI_2_LO, r);
+
+    const T r2 = r * r;
+    const T r4 = r2 * r2;
+    const T r8 = r4 * r4;
+
+    // Quadrant selection:
+    // k % 4 == 0 -> +cos(r)
+    // k % 4 == 1 -> -sin(r)
+    // k % 4 == 2 -> -cos(r)
+    // k % 4 == 3 -> +sin(r)
+    const bool use_sin = (k & 1) != 0;
+    const bool negate  = ((k + 1) & 2) != 0;
+
+    T poly{};
+
+    if (!use_sin) {
+        // Minimax/Taylor coefficients for cos(r) on [-pi/4, pi/4]
+        // P(r^2) = c0 + c1*r^2 + c2*r^4 + c3*r^6 + c4*r^8 + c5*r^10 + c6*r^12 + c7*r^14
+        constexpr T c0 = static_cast<T>( 1.0);
+        constexpr T c1 = static_cast<T>(-0.5);
+        constexpr T c2 = static_cast<T>( 4.16666666666666666667e-02);  //  1 / 2! * ... -> 1/24
+        constexpr T c3 = static_cast<T>(-1.38888888888888888889e-03);  // -1 / 720
+        constexpr T c4 = static_cast<T>( 2.48015873015873015873e-05);  //  1 / 40320
+        constexpr T c5 = static_cast<T>(-2.75573192239858906526e-07);  // -1 / 3628800
+        constexpr T c6 = static_cast<T>( 2.08767569878680989792e-09);  //  1 / 479001600
+        constexpr T c7 = static_cast<T>(-1.14707455977297247139e-11);  // -1 / 87178291200
+
+        // Estrin's scheme parallel tree evaluation
+        const T p01 = std::fma(c1, r2, c0);
+        const T p23 = std::fma(c3, r2, c2);
+        const T p45 = std::fma(c5, r2, c4);
+        const T p67 = std::fma(c7, r2, c6);
+
+        const T p03 = std::fma(p23, r4, p01);
+        const T p47 = std::fma(p67, r4, p45);
+
+        poly = std::fma(p47, r8, p03);
+    } else {
+        // Minimax/Taylor coefficients for sin(r) = r * Q(r^2) on [-pi/4, pi/4]
+        // Q(r^2) = s0 + s1*r^2 + s2*r^4 + s3*r^6 + s4*r^8 + s5*r^10 + s6*r^12 + s7*r^14
+        constexpr T s0 = static_cast<T>( 1.0);
+        constexpr T s1 = static_cast<T>(-1.66666666666666666667e-01);  // -1 / 6
+        constexpr T s2 = static_cast<T>( 8.33333333333333333333e-03);  //  1 / 120
+        constexpr T s3 = static_cast<T>(-1.98412698412698412698e-04);  // -1 / 5040
+        constexpr T s4 = static_cast<T>( 2.75573192239858906526e-06);  //  1 / 362880
+        constexpr T s5 = static_cast<T>(-2.50521083854417187751e-08);  // -1 / 39916800
+        constexpr T s6 = static_cast<T>( 1.60590438368216145994e-10);  //  1 / 6227020800
+        constexpr T s7 = static_cast<T>(-7.64716373181981647590e-13);  // -1 / 1307674368000
+
+        // Estrin's scheme parallel tree evaluation
+        const T q01 = std::fma(s1, r2, s0);
+        const T q23 = std::fma(s3, r2, s2);
+        const T q45 = std::fma(s5, r2, s4);
+        const T q67 = std::fma(s7, r2, s6);
+
+        const T q03 = std::fma(q23, r4, q01);
+        const T q47 = std::fma(q67, r4, q45);
+
+        poly = r * std::fma(q47, r8, q03);
+    }
+
+    return negate ? -poly : poly;
+}
+
+#pragma omp declare simd simdlen(SimdLen)
+template<typename T, std::size_t reg_width, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline
 constexpr T sin_horner_scheme(T x) noexcept 
 {
     static_assert(reg_width == 32ull || reg_width == 64ull,
@@ -1276,6 +1372,113 @@ T compute_delnM_f414(const T fc, const T Nmf) noexcept
     dnM = (fcr*fcr)/sfc;
     return (dnM); 
 }
+
+/*
+    Formula: 4.21
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_exp,
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T compute_delnEps_f421(const T fc,const T Nmf,
+                       const T beta, const T d) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T dnE; 
+    T dnM, earg, exp1; 
+    earg = beta*d; 
+    dnM  = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(earg);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(earg);
+    }
+    dnE  = dnM*exp1;
+    return (dnE);
+}
+
+/*
+   ! An analytic solution of `L1` component integral
+   Low Ionosphere
+   Formula: 4.18
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+         std::int32_t which_cos,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L1_lo_iono_f418(const T fc,const T Nmf,
+                               T z0,const T d, const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    T C10 = static_cast<T>(10.0); 
+    T C19 = static_cast<T>(19.0);
+    T C1  = static_cast<T>(1.0);
+    T C2  = static_cast<T>(2.0);
+    T C3  = static_cast<T>(3.0);
+    T C5  = static_cast<T>(5.0);
+    T C6  = static_cast<T>(6.0);
+    T C12 = static_cast<T>(12.0);
+    T delnM, m, c2mm, c12m; 
+    T ctgz0, cos2z0, c3m, tgz0; 
+    T c5mm, sqr, t0, t1, t2, t3; 
+    T trm1, trm2, trm3, trm4;
+    T L1;
+    delnM = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    if constexpr(which_tan == 1)
+    {
+        tgz0  = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0  = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0 = C1/tgz0; 
+    m     = (tgz0*tgz0*d)/R0;
+    sqr   = std::sqrt(C1+C2*m);
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    cos2z0= t0*t0; 
+    t1    = ctgz0/cos2z0;
+    t2    = (-C2*delnM)/m;
+    c5mm  = C5*m*m; 
+    trm1  = t2*t1; 
+    c3m   = 3*m;
+    trm2  = (C1-sqr)+(C1/c3m)*m-C1*sqr+C1;
+    t2    = (C2*delnM*delnM)/c5mm;
+    t3    = tgz0/cos2z0; 
+    trm3  = t2*t3; 
+    c2mm  = C2/(m*m);
+    c12m  = C12/m; 
+    t1    = c2mm+c12m+C19+C6*m; 
+    t2    = c2mm+(C10/m)+C10; 
+    trm4  = (C1/sqr)*t1-t2;
+    L1    = trm1*trm2+trm3*trm4;
+    return (L1);
+}             
+
 
 }
 
