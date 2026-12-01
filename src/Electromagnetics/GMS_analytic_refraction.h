@@ -1477,8 +1477,89 @@ T analytic_sol_L1_lo_iono_f418(const T fc,const T Nmf,
     trm4  = (C1/sqr)*t1-t2;
     L1    = trm1*trm2+trm3*trm4;
     return (L1);
-}             
+}  
 
+/*
+   ! Formula: 4.22, page: 78
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+         std::int32_t which_cos,std::int32_t which_exp, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L01_hi_iono_f422(const T fc, const T Nmf,
+                                const T beta, const T d,
+                                const T R0, T z0, const T D1) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T L01; 
+    T sdnE, ctgz0, sec2z0, bd;
+    T bD1,  strm,  exp1,  exp2; 
+    T exp3, exp4, trm1, trm2; 
+    T t0, t1, tg2z0, trm3;
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    t0    = compute_delnEps_f421<T,reg_width>(fc,Nmf,beta,d);
+    bd    = beta*d; 
+    bD1   = beta*D1; 
+    if constexpr(which_tan == 1)
+    {
+        ctgz0 = one/std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        ctgz0 = one/approximated_tan<T,reg_width>(z0);
+    }
+    sdnE  = t0*t0; 
+    if constexpr(which_cos == 1)
+    {
+        t1 = one/std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t1 = one/cos_estrin_scheme<T,reg_width>(z0);
+    }
+    sec2z0= t1*t1; 
+    if constexpr(which_tan == 1)
+    {
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    tg2z0 = t0*t0; 
+    strm  = std::sqrt((one+two*tg2z0*d)/R0);
+    trm1  = sdnE*beta*R0*ctgz0*sec2z0;
+    if constexpr(which_exp == 1)
+    {
+        exp1  = std::exp(-bd);
+        exp2  = std::exp(-two*bd);
+        exp3  = std::exp(-bD1);
+        exp4  = std::exp(-two*bD1);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1  = exp_estrin_scheme<T,reg_width>(-bd);
+        exp2  = exp_estrin_scheme<T,reg_width>(-two*bd);
+        exp3  = exp_estrin_scheme<T,reg_width>(-bD1);
+        exp4  = exp_estrin_scheme<T,reg_width>(-two*bD1);
+    }
+    trm2  = (exp1-exp2)*strm;
+    trm3  = (exp3-exp4)*strm;
+    L01   = trm1*(trm2-trm3);
+    return (L01);
+}
 
 }
 
