@@ -1735,6 +1735,89 @@ T analytic_sol_L2_hi_iono_f420(const T fc, const T Nmf,
     return (L2); 
 }
 
+/*
+   ! formula: 4.15, page: 77
+   L1 -- the lower Ionospheric refraction angle
+   L2 -- the upper Ionospheric refraction angle
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+         std::int32_t which_cos,std::int32_t which_exp, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refraction_angle_in_iono_f415(const T fc, const T Nmf,
+                                const T beta, const T d,
+                                const T R0, T z0, const T D1) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T L;
+    T L1, L2;
+    L1 = analytic_sol_L1_lo_iono_f418<T,reg_widyh,which_tan,which_cos>(fc,Nmf,z0,d,R0);
+    L2 = analytic_sol_L2_hi_iono_f420<T,reg_width,which_tan,which_cos,which_exp>(fc,Nmf,beta,d,R0,z0,D1);
+    L  = L1+L2;
+    return (L);   
+}
+
+/*
+   ! 1. m<t 1 и z0 <60°.
+      ! formula: 4.25, page: 79
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+        std::int32_t which_cos, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refraction_angle_iono_z0le60_f425(const T fc,const T Nmf,
+                                    const T d, const T R0,
+                                    T z0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    constexpr T half = static_cast<T>(0.5);
+    constexpr T C0666666666666666666666666666667 = static_cast<T>(0.666666666666666666666666666667);
+    T delnM, dR0, tgz0, scosz0;
+    T trm1, trm2, t0;
+    T alpha;
+    dR0    = d/R0; 
+    if constexpr(which_tan == 1)
+    {
+        tgz0 = std::tan(z0); 
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0 = approximated_tan<T,reg_width>(z0);
+    }
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    scosz0 = t0*t0; 
+    delnM  = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    trm2   = tgz0/scosz0;
+    t0     = delNm*half; 
+    trm1   = C0666666666666666666666666666667*delnM*dR0; 
+    alpha  = (trm1+t0)*trm2;
+    return (alpha);
+}
+
 
 }
 
