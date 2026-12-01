@@ -1254,6 +1254,29 @@ T refractive_idx_hi_ionosphere_f413(const T h, const T d,
     return (n);
 }
 
+/*
+   Compute `delta-nM` value, formula 4.14, page: 77
+   fc -- centered carrier frequency
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T compute_delnM_f414(const T fc, const T Nmf) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    T dnM;
+    T fcr,sfc;
+    sfc = static_cast<T>(2.0)*fc*fc; 
+    fcr = std::sqrt(static_cast<T>(80.8)*Nmf);
+    dnM = (fcr*fcr)/sfc;
+    return (dnM); 
+}
+
 }
 
 }
