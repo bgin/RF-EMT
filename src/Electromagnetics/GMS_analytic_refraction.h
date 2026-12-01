@@ -1677,6 +1677,63 @@ T analytic_sol_L03_hi_iono_f424(const T fc, const T Nmf,
     return (L03);
 }
 
+/*
+   ! formula: 4.20, page: 78
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+         std::int32_t which_cos,std::int32_t which_exp, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L2_hi_iono_f420(const T fc, const T Nmf,
+                                const T beta, const T d,
+                                const T R0, T z0, const T D1) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T L2; 
+    T L01, L02, L03; 
+    T dnEps, ctgz0, i2cosz0, ssecz0; 
+    T trm1, trm2, trm3, t0, t1;
+    constexpr T one = static_cast<T>(1.0);
+    if constexpr(which_tan == 1)
+    {
+        ctgz0  = one/std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        ctgz0  = one/approximated_tan<T,reg_width>(z0);
+    } 
+    dnEps  = compute_delnEps_f421<T,reg_width,which_exp>(fc,Nmf,beta,d);
+    if constexpr(which_cos == 1)
+    {
+        t0     = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0     = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    t1     = one/t0; 
+    ssecz0 = t1*t1; 
+    i2cosz0= one/(t0*t0); 
+    L01    = analytic_sol_L01_hi_iono_f422<T,reg_width,which_tan,which_cos,which_exp>(fc,Nmf,beta,d,R0,z0,D1);
+    trm1   = L01+(one-beta*R0*dnEps);
+    L02    = analytic_sol_L02_hi_iono_f423<T,reg_width,which_exp,which_tan>(fc,Nmf,beta,d,R0,z0,D1);
+    trm2   = ctgz0*ssecz0*L02; 
+    L03    = analytic_sol_L03_hi_iono_f424<T,reg_width,which_exp,which_tan>(fc,Nmf,beta,d,R0,z0,D1);
+    trm3   = dnEps*beta*R0*ctgz0*i2cosz0*L03; 
+    L2     = trm1+trm2+trm3;
+    return (L2); 
+}
 
 
 }
