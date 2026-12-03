@@ -1885,6 +1885,40 @@ T n_avg_0_h_H1_f429(const T deln0, const T beta, const T h) noexcept
     return (n);
 }
 
+/*  
+    Averaged refractive index
+   ! H1<=h<=H2
+   ! formula: 4.30, page: 80
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,
+        std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T n_avg_H1_h_H2_f430(const T fc, const T Nmf,
+                     const T h, const T H1,
+                     const T H2) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    T n; 
+    T delNm, rat1;
+    T rat2, trm1, trm2, t0, t1;  
+    t0   = h-H1; 
+    t1   = H2-H1; 
+    rat1 = t0/t1; 
+    delNm= compute_delnM_f414<T,reg_width>(fc,Nmf);
+    rat2 = (t0*t0)/(t1*t1);
+    trm1 = one-delNm; 
+    trm2 = two*rat1-rat2; 
+    n    = trm1*trm2;
+    return (n); 
+}
+
 }
 
 }
