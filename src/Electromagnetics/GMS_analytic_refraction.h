@@ -2084,6 +2084,60 @@ T analytic_sol_L12_lo_iono_f440(const T deln0,const T beta, const T a,
     return (L12); 
 }
 
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L13_lo_iono_f441(const T deln0,const T beta, const T a,
+                                T z0, const T H1) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T C314159265358979323846264338328 = static_cast<T>(3.14159265358979323846264338328);
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T four= static_cast<T>(4.0);
+    T ctgz0, piba, bactgz0, sctgz0;  
+    T prob1, prob2;
+    T trm1, trm2, exp1, t0, t1;
+    T L13;
+    piba  = C314159265358979323846264338328*beta*a;
+    if constexpr(which_tan == 1)
+    {
+        ctgz0 = one/std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        ctgz0 = one/approximated_tan<T,reg_width>(z0);
+    }
+    sctgz0  = ctgz0*ctgz0; 
+    bactgz0 = beta*a*sctgz0;
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(bactgz0);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(bactgz0);
+    }
+    trm1 = deln0*std::sqrt(piba)*ctgz0*exp1; 
+    t0   = std::sqrt((two*bactgz0)+four*beta*H1);
+    t1   = std::sqrt(two*bactgz0);
+    prob1 = prob_integral<T,reg_width>(t0);
+    prob2 = prob_integral<T,reg_width>(t1);
+    trm2  = prob1-prob2; 
+    L13   = trm1*trm2;
+    return (L13); 
+}
+
+
 }
 
 }
