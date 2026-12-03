@@ -1790,7 +1790,7 @@ T refraction_angle_iono_z0le60_f425(const T fc,const T Nmf,
     constexpr T half = static_cast<T>(0.5);
     constexpr T C0666666666666666666666666666667 = static_cast<T>(0.666666666666666666666666666667);
     T delnM, dR0, tgz0, scosz0;
-    T trm1, trm2, t0;
+    T trm1, trm2, t0, delnM;
     T alpha;
     dR0    = d/R0; 
     if constexpr(which_tan == 1)
@@ -1812,11 +1812,13 @@ T refraction_angle_iono_z0le60_f425(const T fc,const T Nmf,
     scosz0 = t0*t0; 
     delnM  = compute_delnM_f414<T,reg_width>(fc,Nmf);
     trm2   = tgz0/scosz0;
-    t0     = delNm*half; 
+    t0     = delnM*half; 
     trm1   = C0666666666666666666666666666667*delnM*dR0; 
     alpha  = (trm1+t0)*trm2;
     return (alpha);
 }
+
+
 
 
 }
