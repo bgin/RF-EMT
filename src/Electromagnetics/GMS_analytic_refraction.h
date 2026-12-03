@@ -1919,6 +1919,43 @@ T n_avg_H1_h_H2_f430(const T fc, const T Nmf,
     return (n); 
 }
 
+/*   
+     Averaged refractive index.
+    ! H2<=h<=H3
+    ! formula: 4.31, page: 80
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_exp,
+        std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T n_avg_H2_h_H3_f431(const T fc,const T Nmf,const T beta,
+                     const T h,const T H2) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    T n; 
+    T hH2, earg, exp1, delnM;
+    hH2  =  h-H2; 
+    earg = -beta*hH2;
+    delnM=  compute_delnM_f414<T,reg_width>(fc,Nmf);
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(earg);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(earg);
+    }
+    n    = one-delnM*exp1;
+    return (n);
+}
+
 }
 
 }
