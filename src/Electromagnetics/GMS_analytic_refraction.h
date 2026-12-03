@@ -1851,6 +1851,39 @@ T refraction_angle_iono_z0eq90_f428(const T fc,const T Nmf,
     return (alpha); 
 }
 
+/*
+  An averaged refraction index
+ ! 0<=h<=H1
+ ! formula: 4.29, page: 80
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_exp,
+        std::size_t SimdLen = reg_width / sizeof(T)>
+static inline
+T n_avg_0_h_H1_f429(const T deln0, const T beta, const T h) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    T n; 
+    T bh, exp1; 
+    bh  = -beta*h; 
+    if constexpr(which_exp == 1)
+    {
+        exp1= std::exp(bh);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(bh);
+    }
+    n   = one+deln0*exp1;
+    return (n);
+}
 
 }
 
