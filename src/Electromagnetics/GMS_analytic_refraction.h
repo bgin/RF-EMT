@@ -2211,7 +2211,7 @@ template<typename T ,std::size_t reg_width,std::int32_t which_tan,
          std::size_t SimdLen = reg_width / sizeof(T)>
 static inline 
 T analytic_sol_L21_med_iono_f443(const T fc,const T Nmf,const T H1,
-                                 const T H2,const T a, T z0) 
+                                 const T H2,const T a, T z0) noexcept
 {
     static_assert(reg_width == 32ull || reg_width == 64ull,
                   "Invalid argument passed: accepting only 32ull or 64ull.");
@@ -2273,7 +2273,7 @@ template<typename T ,std::size_t reg_width,std::int32_t which_tan, std::int32_t 
          std::size_t SimdLen = reg_width / sizeof(T)>
 static inline 
 T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
-                                 const T H1, const T H2, const T a, T z0)
+                                 const T H1, const T H2, const T a, T z0) noexcept
 {
     static_assert(reg_width == 32ull || reg_width == 64ull,
                   "Invalid argument passed: accepting only 32ull or 64ull.");
@@ -2349,7 +2349,31 @@ T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
    ! refraction angle whole atmosphere (medium part).
       ! formula: 4.42, page: 82
 */
-
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, std::int32_t which_cos, 
+         std::int32_t which_sin, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refraction_angle_atmos_L2_med_f442(const T deln0, const T fc, const T Nmf,
+                                     const T H1, const T H2, const T a, T z0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    static_assert(which_sin == 1 || which_sin == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    T L2;
+    T L21, L22;
+    L21  = analytic_sol_L21_med_iono_f443<T,reg_width,which_tan,which_sin>(fc,Nmf,H1,H2,a,z0);
+    L22  = analytic_sol_L22_med_iono_f444<T,reg_width,which_tan,which_cos>(deln0,fc,Nmf,H1,H2,a,z0);
+    L2   = L21+L22;
+    return (L2);
+}
 
 }
 
