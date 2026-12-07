@@ -2270,7 +2270,7 @@ T analytic_sol_L21_med_iono_f443(const T fc,const T Nmf,const T H1,
 */
 #pragma omp declare simd simdlen(SimdLen) notinbranch
 template<typename T ,std::size_t reg_width,std::int32_t which_tan, std::int32_t which_cos, 
-         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+         std::size_t SimdLen = reg_width / sizeof(T)>
 static inline 
 T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
                                  const T H1, const T H2, const T a, T z0)
@@ -2344,6 +2344,12 @@ T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
     L22     = trm1*trm2;
     return (L22); 
 }
+
+/*
+   ! refraction angle whole atmosphere (medium part).
+      ! formula: 4.42, page: 82
+*/
+
 
 }
 
