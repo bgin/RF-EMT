@@ -2444,6 +2444,65 @@ T analytic_sol_L31_up_iono_f446(const T fc, const T Nmf,const T H2,
     return (L31); 
 }
 
+/*
+   ! Formula: 4.47, page: 83
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L32_up_iono_f447(const T fc, const T Nmf,const T H2,
+                                const T H3, const T beta,const T a,
+                                T z0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    T L32; 
+    constexpr T C314159265358979323846264338328 = static_cast<T>(3.14159265358979323846264338328);
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T half= static_cast<T>(0.5);
+    T delNm, piba, earg, bactgz0; 
+    T prob1, prob2, trm1, trm2; 
+    T ctgz0, sctgz0, exp1, t0, t1;
+    piba  = C314159265358979323846264338328*beta*(a*half);
+    if constexpr(which_tan == 1)
+    {
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0 = one/t0; 
+    sctgz0= ctgz0*ctgz0; 
+    delNm = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    bactgz0 = beta*a*sctgz0;
+    trm1    = -delNm*std::sqrt(piba)*ctgz0; 
+    earg    = beta*(H2+a*(sctgz0*half));
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(earg);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(earg);
+    }
+    t0      = std::sqrt(bactgz0+two*beta*H3);
+    t1      = std::sqrt(bactgz0+two*beta*H2);
+    prob1   = prob_integral<T,reg_width>(t0);
+    prob2   = prob_integral<T,reg_width>(t1);
+    trm2    = exp1*(prob1-prob2);
+    L32     = trm1*trm2;
+    return (L32); 
+}
 
 
 }
