@@ -2265,6 +2265,86 @@ T analytic_sol_L21_med_iono_f443(const T fc,const T Nmf,const T H1,
     return (L21);
 }
 
+/*
+   Formula: 4.44, page: 82
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, std::int32_t which_cos, 
+         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
+                                 const T H1, const T H2, const T a, T z0)
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    T L22; 
+    T stgz0, delnM, b4, tgz0;  
+    T b2, b3, H1s, H2s; 
+    T p, q, g, b, H2H1p4; 
+    T trm1, trm2, lrat, rrat; 
+    T t0, t1, t2, t3, cosz, t4;
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T half= static_cast<T>(0.5);
+    constexpr T five= static_cast<T>(5.0);
+    constexpr T ten = static_cast<T>(10.0);
+    constexpr T eight= static_cast<T>(8.0);
+    if constexpr(which_tan == 1)
+    {
+        tgz0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0 = approximated_tan<T,reg_width>(z0);
+    }
+    stgz0   = tgz0*tgz0; 
+    delnM   = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    b       = (two*stgz0)/a;
+    H2s     = H2*H2; 
+    b4      = b*b*b*b; 
+    H1s     = H1*H1; 
+    t1      = (H2-H1)*(H2-H1);
+    H2H1p4  = t1*t1; 
+    g       = H2s-t1*(one+deln0/delnM);
+    b2      = b*b; 
+    b3      = b2*b; 
+    t0      = eight+static_cast<T>(24.0)*b*H2;
+    t1      = static_cast<T>(19.0)*b2*H2s; 
+    t2      = static_cast<T>(3.0)*b3*H2s*H2; 
+    if constexpr(which_cos == 1)
+    {
+        cosz = std::cos(z0); 
+    }
+    else if constexpr(which_cos == 2)
+    {
+        cosz = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    t3      = five*b2*g; 
+    t4      = one+b*H2; 
+    p       = t0+t1+t2+t3+t4; 
+    t0      = eight+static_cast<T>(4.0)*b*H1-b2*H2s;  
+    t1      = b3*(H2s*H2)*half+static_cast<T>(20.0)*b*H2;
+    t2      = ten*b2*H2s+ten*b2*H1*H2; 
+    t3      = five*b3*H1s*H2*half+five*b3*H1*H2s; 
+    t4      = five*b2*g+five*b3*g*(H1+H2)*half; 
+    q       = t0+t1+t2-t3+t4; 
+    lrat    = p/std::sqrt(one+b*H2);
+    rrat    = q/std::sqrt(one+b*H1);
+    trm2    = lrat-rrat; 
+    t0      = eight*tgz0*delnM*delnM; 
+    t1      = five*cosz*cosz*b4*H2H1p4; 
+    trm1    = t0/t1; 
+    L22     = trm1*trm2;
+    return (L22); 
+}
+
 }
 
 }
