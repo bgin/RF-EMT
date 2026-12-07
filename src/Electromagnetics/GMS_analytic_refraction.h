@@ -331,13 +331,14 @@ T exp_estrin_scheme(T x) noexcept
     T poly = std::fma(p811, r8, p07);
 
     // Double exponent bias is 1023, shifted to bits [62:52]
+    std::uint64_t exp_bits{};
     if constexpr(std::is_same<T,double>::value)
     {
-        std::uint64_t exp_bits = static_cast<uint64_t>(k + 1023) << 52;
+        exp_bits = static_cast<uint64_t>(k + 1023) << 52;
     }
     else if constexpr(std::is_same<T,float>::value)
     {
-        std::uint64_t exp_bits = static_cast<uint64_t>(k + 127) << 23;
+        exp_bits = static_cast<uint64_t>(k + 127) << 23;
     }
     T scale = bit_cast<T>(exp_bits);
     return poly * scale;
@@ -2199,6 +2200,69 @@ T  refraction_angle_atmos_L1_lo_f438(const T deln0,const T beta, const T a,
     trm3   = badln0*ctgz0*ssecz0*L13; 
     L1     = L11*L12+L13;
     return (L1);
+}
+
+/*
+   Formula: 4.43, page: 82
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_sin, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L21_med_iono_f443(const T fc,const T Nmf,const T H1,
+                                 const T H2,const T a, T z0) 
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_sin == 1 || which_sin == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T third = static_cast<T>(0.3333333333333333333333333333333333333333);
+    constexpr T C000015678896205707118218877391 = static_cast<T>(0.00015678896205707118218877391);
+    T L21; 
+    T delnM, ctgz0, stgz0, issinz0; 
+    T sqrtrm1, sqrtrm2, t0, t1, athrd; 
+    T trm1, trm2, trm3, trm4, trm5;
+    if constexpr(which_tan == 1)
+    {
+        t1 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t1 = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0 = one/t1;
+    if constexpr(which_sin == 1)
+    {
+        t0  = std::sin(z0);
+    }
+    else if constexpr(which_sin == 2)
+    {
+        t0  = sin_horner_scheme<T,reg_width>(z0);
+    }
+    issinz0= one/(t0*t0);
+    athrd  = a*third;
+    stgz0  = t1*t1; 
+    delnM  = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    t0     = one/((H2-H1)*(H2-H1));
+    trm1   = two*delnM*a*t0*ctgz0*issinz0;
+    sqrtrm1= (stgz0*H1)*C000015678896205707118218877391;
+    sqrtrm2= (stgz0*H2)*C000015678896205707118218877391;
+    t0     = std::sqrt(one+two*sqrtrm2);
+    t1     = std::sqrt(one+two*sqrtrm1);
+    trm2   = H2*(t0-t1);
+    trm4   = one-sqrtrm1*t1; 
+    trm3   = one-sqrtrm2*t0; 
+    trm5   = ctgz0*ctgz0*(trm3-trm4)*athrd; 
+    L21    = trm1*trm2+trm5;
+    return (L21);
 }
 
 }
