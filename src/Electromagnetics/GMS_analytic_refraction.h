@@ -41,6 +41,7 @@ const char *const GMS_ANALYTIC_REFRACTION_SYNOPSIS =
 #include <cstring>
 #include <omp.h>
 #include <limits>
+#include <type_traits>
 #include "GMS_config.h"
 
 // Enable for the basic PMC tracing (wall-clock) readout (not statistically rigorous)!!
@@ -330,7 +331,14 @@ T exp_estrin_scheme(T x) noexcept
     T poly = std::fma(p811, r8, p07);
 
     // Double exponent bias is 1023, shifted to bits [62:52]
-    std::uint64_t exp_bits = static_cast<uint64_t>(k + 1023) << 52;
+    if constexpr(std::is_same<T,double>::value)
+    {
+        std::uint64_t exp_bits = static_cast<uint64_t>(k + 1023) << 52;
+    }
+    else if constexpr(std::is_same<T,float>::value)
+    {
+        std::uint64_t exp_bits = static_cast<uint64_t>(k + 127) << 23;
+    }
     T scale = bit_cast<T>(exp_bits);
     return poly * scale;
 }
