@@ -2700,6 +2700,77 @@ T refraction_angle_atmos_L3_upper_f449(const T deln0,const T fc,const T Nmf,
     return (L3);  
 }
 
+/*
+   ! 2*tg^2(z0)*H2/a«1, z0<60°.
+       ! Formula: 4.50, page: 84
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_cos, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T  refract_ang_z0le60_med_atmos_f450(const T fc,const T Nmf,T z0,
+                                     const T deln0,const T g,
+                                     const T H1,const T H2) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    constexpr T one   = static_cast<T>(1.0);
+    constexpr T two   = static_cast<T>(2.0);
+    constexpr T three = static_cast<T>(3.0);
+    constexpr T half  = static_cast<T>(0.5);
+    constexpr T quart = static_cast<T>(0.25);
+    constexpr T inva  = static_cast<T>(0.000156985871271585557299843014);
+    T alpha;
+    T delNm, tgz0, scosz0, rat1;
+    T H1s, H2s, rat2, rat3; 
+    T ghlf, trm1, trm2, trm3; 
+    T t0, t1, t2, t3;
+    H1s    = H1*H1; 
+    H2s    = H2*H2; 
+    if constexpr(which_tan == 1)
+    {
+        tgz0   = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0   = approximated_tan<T,reg_width>(z0);
+    }
+    ghlf = g*half;
+    if constexpr(which_cos == 1)
+    { 
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    scosz0 = t0*t0; 
+    delNm  = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    rat1   = tgz0/scosz0;
+    trm1   = deln0*tgz0+delNm*rat1*inva; 
+    t1     = two*H2s+two*H2*H1-H2s; 
+    t0     = three*(H2-H1);
+    rat2   = H2-(t1/t0);
+    t2     = (H2-H1);
+    t3     = t2*t2*t2*t2; 
+    trm1   = trm1*rat2; 
+    t0     = two*(delNm*delNm);
+    trm2   = t0/t3*rat1; 
+    t1     = (H2s*H2s)*quart-ghlf*H2s; 
+    t2     = (H2s*H2s)*quart-H2*H1s*H1+H2s*H1s;
+    t3     = ghlf*H1s-g*H2*H1; 
+    trm3   = t1-t2+t3; 
+    alpha  = trm1+trm2*trm3;
+    return (alpha);
+}
+
 }
 
 }
