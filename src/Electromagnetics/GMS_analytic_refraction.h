@@ -2283,7 +2283,7 @@ T analytic_sol_L22_med_iono_f444(const T deln0, const T fc, const T Nmf,
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
     static_assert(which_cos == 1 || which_cos == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
     T L22; 
     T stgz0, delnM, b4, tgz0;  
     T b2, b3, H1s, H2s; 
@@ -2364,7 +2364,7 @@ T refraction_angle_atmos_L2_med_f442(const T deln0, const T fc, const T Nmf,
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
     static_assert(which_cos == 1 || which_cos == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
     static_assert(which_sin == 1 || which_sin == 2,
                   "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
     T L2;
@@ -2395,9 +2395,9 @@ T analytic_sol_L31_up_iono_f446(const T fc, const T Nmf,const T H2,
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
     static_assert(which_cos == 1 || which_cos == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
     static_assert(which_exp == 1 || which_exp == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
     T L31; 
     T delNm, stgz0, ctgz0, earg; 
     T trm1, trm2, exp1, ssecz0; 
@@ -2463,7 +2463,7 @@ T analytic_sol_L32_up_iono_f447(const T fc, const T Nmf,const T H2,
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
     static_assert(which_exp == 1 || which_exp == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
     constexpr T C314159265358979323846264338328 = static_cast<T>(3.14159265358979323846264338328);
     constexpr T one = static_cast<T>(1.0);
     constexpr T two = static_cast<T>(2.0);
@@ -2515,7 +2515,7 @@ T analytic_sol_L33_up_iono_f448(const T fc, const T Nmf,const T H2,
                                 const T H3, const T beta,const T a,
                                 T z0) noexcept
 {
-     static_assert(reg_width == 32ull || reg_width == 64ull,
+    static_assert(reg_width == 32ull || reg_width == 64ull,
                   "Invalid argument passed: accepting only 32ull or 64ull.");
     static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
     static_assert(std::is_floating_point<T>::value == true, 
@@ -2523,7 +2523,7 @@ T analytic_sol_L33_up_iono_f448(const T fc, const T Nmf,const T H2,
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
     static_assert(which_exp == 1 || which_exp == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
     constexpr T C314159265358979323846264338328 = static_cast<T>(3.14159265358979323846264338328);
     constexpr T one = static_cast<T>(1.0);
     constexpr T two = static_cast<T>(2.0);
@@ -2562,6 +2562,29 @@ T analytic_sol_L33_up_iono_f448(const T fc, const T Nmf,const T H2,
     trm2  = exp1*(prob1-prob2);
     L33   = trm1*trm2;
     return (L33);
+}
+
+/*
+   ! Formula: 4.49, page: 83
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_cos,std::int32_t which_exp, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L34_up_iono_f449(const T deln0,const T fc,const T Nmf,
+                                const T H2,const T H3,const T beta,
+                                const T a, T z0) noexcept
+{
+   static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
 }
 
 }
