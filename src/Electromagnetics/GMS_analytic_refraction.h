@@ -2820,6 +2820,72 @@ T  refract_ang_z0eq90_med_atmos_f451(const T fc,const T Nmf,const T beta,
     return (alpha);                                                                 
 }
 
+/*
+   ! Formula: 5.4, page: 93
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,std::int32_t which_cos, 
+         std::int32_t which_exp, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_L1_tropo_wvle5cm_f54(const T beta,const T R0,const T delnA,
+                                    T z0,const T Hc0)
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");  
+    constexpr T one   = static_cast<T>(1.0);
+    constexpr T two   = static_cast<T>(2.0);
+    constexpr T a     = static_cast<T>(6370.0);
+    T L1;
+    T stgz0, ctgz0, btHc0, scosz0; 
+    T rat1, rat2, exp1, exp2; 
+    T t0, t1;
+    if constexpr(which_tan == 1)
+    {
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    if constexpr(which_cos == 1)
+    {
+        t1 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t1 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    ctgz0  = one/t0; 
+    scosz0 = t1*t1; 
+    stgz0  = t0*t0; 
+    btHc0  = beta*Hc0;
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(-two*btHc0); 
+        exp2 = std::exp(-btHc0);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(-two*btHc0); 
+        exp2 = exp_estrin_scheme<T,reg_width>(-btHc0);
+    }
+    rat1 = (beta*R0*delnA*delnA*ctgz0)/scosz0;
+    t0   = (one+two*stgz0*Hc0)/R0;
+    t1   = std::sqrt(t0);
+    rat2 = (exp1-exp2)/t1; 
+    L1   = rat1*rat2;
+    return (L1); 
+}
+
 }
 
 }
