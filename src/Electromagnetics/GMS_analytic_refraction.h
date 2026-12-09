@@ -2576,7 +2576,7 @@ T analytic_sol_L34_up_iono_f449(const T deln0,const T fc,const T Nmf,
                                 const T H2,const T H3,const T beta,
                                 const T a, T z0) noexcept
 {
-   static_assert(reg_width == 32ull || reg_width == 64ull,
+    static_assert(reg_width == 32ull || reg_width == 64ull,
                   "Invalid argument passed: accepting only 32ull or 64ull.");
     static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
     static_assert(std::is_floating_point<T>::value == true, 
@@ -2631,6 +2631,73 @@ T analytic_sol_L34_up_iono_f449(const T deln0,const T fc,const T Nmf,
     trm2   = t0-exp1*t1; 
     L34    = trm1*trm2;
     return (L34); 
+}
+
+/*
+   ! refraction angle whole atmosphere (upper part).
+       ! formula: 4.49, page: 83
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_cos,std::int32_t which_exp, 
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refraction_angle_atmos_L3_upper_f449(const T deln0,const T fc,const T Nmf,
+                                       const T H2,const T H3, const T beta,
+                                       const T a, T z0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T L3; 
+    T L31, L32, L33, L34; 
+    T delNm, ctgz0, ssecz0, exp1; 
+    T t0, t1, trm1, trm2, trm3;
+    constexpr T one = static_cast<T>(1.0);
+    L32   = analytic_sol_L32_up_iono_f447<T,reg_width,which_tan,which_exp>(fc,Nmf,H2,H3,beta,a,z0); 
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(beta*H2);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(z0);
+    }
+    if constexpr(which_tan == 1)
+    {
+        t0 =  std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0 = one/t0;
+    if constexpr(which_cos == 1)
+    { 
+        t1 = one/std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t1 = one/cos_estrin_scheme<T,reg_width>(z0);
+    }
+    ssecz0= t1*t1; 
+    delNm = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    trm2  = delNm*beta*a*exp1; 
+    L31   = analytic_sol_L31_up_iono_f446<T,reg_width,which_tan,which_cos,which_exp>(fc,Nmf,H2,H3,beta,a,z0); 
+    trm1  = L31+(one-deln0*beta*a)*ctgz0*ssecz0*L32; 
+    L33   = analytic_sol_L33_up_iono_f448<T,reg_width,which_tan,which_exp>(fc,Nmf,H2,H3,beta,a,z0); 
+    L34   = analytic_sol_L34_up_iono_f449<T,reg_width,which_tan,which_cos,which_exp>(deln0,fc,Nmf,H2,H3,beta,a,z0);
+    trm3  = ctgz0*ssecz0*L33+L34; 
+    L3    = trm1-trm2*trm3;
+    return (L3);  
 }
 
 }
