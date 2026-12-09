@@ -2583,8 +2583,54 @@ T analytic_sol_L34_up_iono_f449(const T deln0,const T fc,const T Nmf,
                   "Invalid template argument: accepting only float types!!");
     static_assert(which_tan == 1 || which_tan == 2,
                   "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
     static_assert(which_exp == 1 || which_exp == 2,
-                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T L34; 
+    T delNm, stgz0, ctgz0, earg; 
+    T trm1, trm2, exp1, ssecz0; 
+    T sqrtrm1, sqrtrm2, t0, t1;
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    earg   = beta*(H3-H2);
+    delNm  = compute_delnM_f414<T,reg_width>(fc,Nmf);
+    if constexpr(which_tan == 1)
+    {
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    stgz0  = t0*t0; 
+    ctgz0  = one/t0; 
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    t1     = one/t0; 
+    ssecz0 = t1*t1;
+    if constexpr(which_exp == 1)
+    { 
+        exp1 = std::exp(earg);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(earg);
+    }
+    trm1   = -deln0*delNm*beta*ctgz0*ssecz0; 
+    sqrtrm1= one+two*stgz0*(H2/a);
+    sqrtrm2= one+two*stgz0*(H3/a);
+    t0     = std::sqrt(sqrtrm1);
+    t1     = std::sqrt(sqrtrm2);
+    trm2   = t0-exp1*t1; 
+    L34    = trm1*trm2;
+    return (L34); 
 }
 
 }
