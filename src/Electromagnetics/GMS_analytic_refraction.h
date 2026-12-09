@@ -2771,6 +2771,55 @@ T  refract_ang_z0le60_med_atmos_f450(const T fc,const T Nmf,T z0,
     return (alpha);
 }
 
+/*
+     ! 2*tgz^2(z0)*H2/a >> 1, z0~90°.
+       ! 
+       ! Formula: 4.51, page: 84
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,
+        std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T  refract_ang_z0eq90_med_atmos_f451(const T fc,const T Nmf,const T beta,
+                                     T z0,const T deln0,const T g,
+                                     const T H1,const T H2) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    constexpr T a = static_cast<T>(6370.0); 
+    constexpr T C314159265358979323846264338328       = static_cast<T>(3.14159265358979323846264338328);
+    constexpr T C141421356237309504880168872421       = static_cast<T>(1.41421356237309504880168872421);
+    constexpr T C112871608476179695133132585224253    = static_cast<T>(112.871608476179695133132585224253);                                                              
+    constexpr T C508404222051705624896764260500215822 = static_cast<T>(508404.222051705624896764260500215822);
+    constexpr T one   = static_cast<T>(1.0);
+    constexpr T two   = static_cast<T>(2.0);
+    T H2s, H1s, piba, sH2H1;
+    T sqrH1, sqrH2, t0, t1;
+    T t2, t3, trm1, trm2; 
+    T delNm, alpha;
+    H1s  = H1*H1;
+    piba = std::sqrt((C314159265358979323846264338328*beta*a)*static_cast<T>(0.5));
+    H2s  = H2*H2; 
+    sqrH1= std::sqrt(H1);
+    delNm= compute_delnM_f414<T,reg_width>(fc,Nmf);
+    sqrH2= std::sqrt(H2);
+    trm1 = deln0*piba*(one*(C141421356237309504880168872421-one)*deln0*beta*a);
+    sH2H1= (H2-H1)*(H2-H1);
+    t0   = two*delNm*C112871608476179695133132585224253/sH2H1;
+    t1   = H2*(sqrH2-sqrH1)-static_cast<T>(0.3333333333333333333333)*(H2*sqrH2-H1*sqrH1); 
+    trm1 = t0*t1; 
+    t2   = C141421356237309504880168872421*delNm*delNm*C508404222051705624896764260500215822/(sH2H1*sH2H1);       
+    t3   = one/(sqrH2*(static_cast<T>(1.2)*H2s*H2+two*g*H2));
+    t0   = one/(sqrH1*((H1s*H1)*static_cast<T>(0.2)-H2*H1s+two*H2s*H1+g*H1+g*H2));           
+    t1   = delNm*std::sqrt(a/(two*H2));
+    trm2 = t2*t3-t1; 
+    alpha= trm1+trm2;
+    return (alpha);                                                                 
+}
+
 }
 
 }
