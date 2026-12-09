@@ -2937,6 +2937,55 @@ T analytic_sol_L2_tropo_wvle5cm_f55(const T beta,const T R0,const T delnA,
     return (L2); 
 }
 
+/*
+    formula: 5.56
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,
+        std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T  analytic_sol_L3_tropo_wvle5cm_f56(const T beta,const T R0,const T delnA,
+                                     T z0,const T Hc0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2."); 
+    constexpr T one   = static_cast<T>(1.0);
+    constexpr T two   = static_cast<T>(2.0);
+    constexpr T C157079632679489661923132169164 = static_cast<T>(1.57079632679489661923132169164);
+    T tgz0, stgz0, sctgz0, btR0; 
+    T prob1, prob2, exp1, bRctgz0; 
+    T t0, t1, trm1, trm2;
+    T L3;
+    btR0 = beta*R0;
+    if constexpr(which_tan == 1) 
+    {
+        tgz0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0 = approximated_tan<T,reg_width>(z0);
+    }
+    stgz0  = tgz0*tgz0; 
+    t0     = one/tgz0; 
+    sctgz0 = t0*t0; 
+    exp1   = btR0/stgz0;
+    t1     = delnA*std::sqrt((two*btR0)/tgz0);   
+    bRctgz0= btR0*sctgz0;  
+    trm1   = t1*exp1*C157079632679489661923132169164;
+    t0     = std::sqrt(two*bRctgz0+static_cast<T>(4.0)*beta*Hc0);
+    t1     = std::sqrt(two*bRctgz0);
+    prob1  = prob_integral<T,reg_width>(t0);
+    prob2  = prob_integral<T,reg_width>(t1);
+    trm2   = prob1-prob2; 
+    L3     = trm1*trm2;
+    return (L3); 
+}
+
 }
 
 }
