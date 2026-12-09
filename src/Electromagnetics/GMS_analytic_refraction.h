@@ -2828,7 +2828,7 @@ template<typename T ,std::size_t reg_width,std::int32_t which_tan,std::int32_t w
          std::int32_t which_exp, std::size_t SimdLen = reg_width / sizeof(T)>
 static inline 
 T analytic_sol_L1_tropo_wvle5cm_f54(const T beta,const T R0,const T delnA,
-                                    T z0,const T Hc0)
+                                    T z0,const T Hc0) noexcept
 {
     static_assert(reg_width == 32ull || reg_width == 64ull,
                   "Invalid argument passed: accepting only 32ull or 64ull.");
