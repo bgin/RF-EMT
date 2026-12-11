@@ -3087,6 +3087,64 @@ T analytic_sol_tropo_del1_wvle5cm_deg0_80_f52(const T delnA, T z0,
     return (del1); 
 }
 
+/*
+   !formula: 5.24, page: 97
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp, std::int32_t which_cos,
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del21_wvle5cm_deg0_80_f524(const T delnA, T z0, 
+                                               const T beta, const T Hc0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    T del21; 
+    T ctgz0, scosz0, btHc0, exp1, rat; 
+    T t0; 
+    btHc0 = beta*Hc0;
+    if constexpr(which_tan == 1)
+    { 
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0  = one/t0;
+    if constexpr(which_exp == 1)
+    { 
+        exp1 = std::exp(-btHc0);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(-btHc0);
+    }
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    scosz0 = t0*t0; 
+    rat    = (one-exp1)/btHc0;
+    del21  = -delnA*(ctgz0/scosz0)*(one-rat);
+    return (del21);
+}
+
 }
 
 }
