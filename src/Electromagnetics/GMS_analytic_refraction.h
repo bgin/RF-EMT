@@ -3145,6 +3145,89 @@ T analytic_sol_tropo_del21_wvle5cm_deg0_80_f524(const T delnA, T z0,
     return (del21);
 }
 
+/*
+! formula: 5.25, page: 97
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp, std::int32_t which_sin,
+         std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del22_wvle5cm_deg0_80_f525(const T delnA,T z0,
+                                               const T beta,const T Hc0,
+                                               const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_sin == 1 || which_sin == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T C1253314137315500251207882642406 = static_cast<T>(1.253314137315500251207882642406);
+    T del22;
+    T ctgz0, ssinz0, exp1, exp2, stgz0;  
+    T ps,q,btR0, btHc0; 
+    T prob1, prob2, t0, t1;
+    T trm1, trm2, trm3, trm4, sqr2q;
+    if constexpr(which_tan == 1)
+    {
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    btR0 = beta*R0; 
+    btHc0  = beta*Hc0;
+    if constexpr(which_sin == 1)
+    { 
+        t1 = std::sin(z0);
+    }
+    else if constexpr(which_sin == 2)
+    {
+        t1 = sin_horner_scheme<T,reg_width>(z0);
+    }
+    stgz0 = t0*t0; 
+    ps    = one+two*stgz0*(Hc0/R0);
+    q     = (btR0*static_cast<T>(0.5))*stgz0; 
+    ssinz0 = t1*t1;
+    if constexpr(which_exp == 1)
+    { 
+        exp1 = std::exp(q);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(q);
+    }
+    ctgz0  = one/t0; 
+    sqr2q  = std::sqrt(q+q);
+    trm1   = delnA*(ctgz0/ssinz0)*exp1; 
+    t1     = one+(q/btHc0)-one/(two*btHc0);
+    trm2   = t1*(one/sqr2q);
+    prob1  = prob_integral<T,reg_width>(ps*sqr2q);
+    prob2  = prob_integral<T,reg_width>(sqr2q);
+    trm3   = C1253314137315500251207882642406*(prob1-prob2);
+    t0     = exp1/(btHc0+btHc0);
+    if constexpr(which_exp == 1)
+    {
+        exp2 = std::exp(q-q*ps)-one;
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp2 = exp_estrin_scheme<T,reg_width>(q-q*ps)-one;
+    }
+    trm4   = t0*exp2; 
+    del22  = trm1*(trm2*trm3+trm4);
+    return (del22);
+}
+
 }
 
 }
