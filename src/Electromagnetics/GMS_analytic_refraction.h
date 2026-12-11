@@ -3535,6 +3535,84 @@ T refraction_angle_tropo_wvle5cm_f517(const T delnA, T z0,
     return (alpha); 
 }
 
+/*
+   ! For: z0<=80(deg), p*sqrt(2*q) >= 1, sqrt(2*q) >= 1, ***can be used instead of 5.23***
+        ! Formula: 5.29, page: 95
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,
+          std::int32_t which_tan,
+          std::int32_t which_exp,
+          std::int32_t which_cos,
+          std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del2_wvle5cm_deg0_80_f529(const T delnA,T z0,const T beta,
+                                               const T Hc0,const T R0) noexcept
+{
+     static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    T del2;
+    T tgz0, scosz0, btHc0, ebtHc0;
+    T rat1, rat2, rat3, rat4; 
+    T t0, t1, t2; 
+    T trm1, trm2, trm3;
+    btHc0  = beta*Hc0;
+    if constexpr(which_tan == 1)
+    {
+        tgz0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        tgz0 = approximated_tan<T,reg_width>(z0);
+    }
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    if constexpr(which_exp == 1)
+    {
+        ebtHc0 = std::exp(-btHc0);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        ebtHc0 = exp_estrin_scheme<T,reg_width>(-btHc0);
+    }
+    scosz0 = t0*t0; 
+    trm1   = delnA*(tgz0/scosz0);
+    t0     = (Hc0/R0)*ebtHc0;
+    t1     = one-ebtHc0/(two*beta*beta*Hc0*R0);
+    t2     = one+ebtHc0/(beta*R0);
+    trm2   = t0+t1-t2; 
+    t0     = static_cast<T>(0.5)+one-ebtHc0/(two*btHc0);
+    t2     = static_cast<T>(8.0)*btHc0;
+    if constexpr(which_exp == 1) 
+    {
+        t1 = one-std::exp(-two*btHc0)/t2;
+    }
+    else if constexpr(which_exp == 2)
+    {
+        t1 = one-exp_estrin_scheme<T,reg_width>(-two*btHc0)/t2;
+    }
+    trm3   = delnA*(t0-t1);
+    del2   = trm1*(trm2+trm3);
+    return (del2);
+}
+
 }
 
 }
