@@ -2986,6 +2986,63 @@ T  analytic_sol_L3_tropo_wvle5cm_f56(const T beta,const T R0,const T delnA,
     return (L3); 
 }
 
+/*
+  ! Formula 5.3, page: 93
+        ! An angle of atmospheric (troposheric) refraction for wavelength <= 5cm (different TX,RX height)
+*/
+#pragma omp declare simd simdlen(SimdLen) notinbranch
+template<typename T ,std::size_t reg_width,std::int32_t which_tan,std::int32_t which_cos, 
+         std::int32_t which_exp, std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refract_angle_tropo_wvle5cm_f53(const T na,const T nc,const T beta,
+                                  const T R0,const T delnA, T z0, const T Hc0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    T alpha; 
+    T lnanc, ctgz0, L1;
+    T scosz0, btRdna, rat1, L2; 
+    T t0, t1, L3, trm1, trm2;
+    constexpr T one = static_cast<T>(1.0);
+    if constexpr(which_cos == 1)
+    {
+        t0 = std::cos(z0);
+    }
+    else if constexpr(which_cos == 2)
+    {
+        t0 = cos_estrin_scheme<T,reg_width>(z0);
+    }
+    scosz0 = t0*t0; 
+    btRdna = beta*R0*delnA; 
+    L1     = analytic_sol_L1_tropo_wvle5cm_f54<T,reg_width,which_tan,which_cos,which_exp>(beta,R0,delnA,z0,Hc0);
+    if constexpr(which_tan == 1)
+    {
+        t1 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t1 = approximated_tan<T,reg_width>(z0);
+    }
+    ctgz0  = one/t1; 
+    lnanc  = -std::log(na/nc);
+    L2     = analytic_sol_L2_tropo_wvle5cm_f55<T,reg_width,which_tan,which_exp>(beta,R0,delnA,z0,Hc0);
+    rat1   = ctgz0/scosz0;
+    trm1   = lnanc*ctgz0+L1+rat1; 
+    L3     = analytic_sol_L3_tropo_wvle5cm_f56<T,reg_width,which_tan>(beta,R0,delnA,z0,Hc0);
+    trm2   = btRdna*rat1*(L3-L2);
+    alpha  = trm1+trm2;
+    return (alpha);
+}
+
 }
 
 }
