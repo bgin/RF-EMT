@@ -3046,7 +3046,7 @@ T refract_angle_tropo_wvle5cm_f53(const T na,const T nc,const T beta,
 /*
    ! formula: 5.22, page: 96
 */
-#pragma omp declare simd simdlen(SimdLen) notinbranch
+
 template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
          std::int32_t which_exp, std::size_t SimdLen = reg_width / sizeof(T)>
 static inline 
@@ -3148,7 +3148,7 @@ T analytic_sol_tropo_del21_wvle5cm_deg0_80_f524(const T delnA, T z0,
 /*
 ! formula: 5.25, page: 97
 */
-#pragma omp declare simd simdlen(SimdLen) notinbranch
+
 template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
          std::int32_t which_exp, std::int32_t which_sin,
          std::size_t SimdLen = reg_width / sizeof(T)>
@@ -3226,6 +3226,142 @@ T analytic_sol_tropo_del22_wvle5cm_deg0_80_f525(const T delnA,T z0,
     trm4   = t0*exp2; 
     del22  = trm1*(trm2*trm3+trm4);
     return (del22);
+}
+
+/*
+   ! formula: 5.27, page: 97
+*/
+
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del231_wvle5cm_deg0_80_f527(const T delnA,T z0,
+                                               const T beta,const T Hc0,
+                                               const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T C1253314137315500251207882642406 = static_cast<T>(1.253314137315500251207882642406);
+    T del231;
+    T stgz0, btHc0, exp1, sqr2q; 
+    T prob1, prob2, trm1, trm2,ps;  
+    T t0, t1, ps2, q, exp2, trm3;    
+    btHc0   = beta*Hc0;
+    if constexpr(which_tan == 1)
+    { 
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    stgz0 = t0*t0; 
+    ps    = one+two*stgz0*(Hc0/R0);
+    q     = (beta*R0*static_cast<T>(0.5))*stgz0;
+    if constexpr(which_exp == 1)
+    { 
+        exp1 = std::exp(q-q*ps);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(q-q*ps);
+    }
+    t0  = one+(q/btHc0);
+    trm1 = t0*(one-exp1/q); 
+    sqr2q = std::sqrt(q+q);
+    prob1 = prob_integral<T,reg_width>(q*sqr2q);
+    prob2 = prob_integral<T,reg_width>(sqr2q);
+    if constexpr(which_exp == 1)
+    {
+        exp2 = std::exp(q);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp2 = exp_estrin_scheme<T,reg_width>(q);
+    }
+    t0  = two*q+q/btHc0+(two*q*q)/btHc0;
+    t1  = exp2/(sqr2q*C1253314137315500251207882642406);
+    trm2 = t0*t1; 
+    trm3 = prob1-prob2; 
+    del231  = trm1-trm2*trm3;
+    return (del231);
+}
+
+/*
+  ! formula: 5.28, page: 97
+*/
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del232_wvle5cm_deg0_80_f528(const T delnA,T z0,
+                                               const T beta,const T Hc0,
+                                               const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    constexpr T two = static_cast<T>(2.0);
+    constexpr T four= static_cast<T>(4.0);
+    constexpr T C1253314137315500251207882642406 = static_cast<T>(1.253314137315500251207882642406);
+    T del232;
+    T stgz0, btHc0, exp1, sqr2q; 
+    T prob1, prob2, trm1, trm2; 
+    T t0, t1, ps2, q, exp2, trm3;    
+    btHc0 = beta*Hc0;
+    if constexpr(which_tan == 1)
+    { 
+        t0 = std::tan(z0);
+    }
+    else if constexpr(which_tan == 2)
+    {
+        t0 = approximated_tan<T,reg_width>(z0);
+    }
+    stgz0 = t0*t0; 
+    ps2 = one+two*stgz0*(Hc0/R0);
+    q = (beta*R0*static_cast<T>(0.5))*stgz0; 
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(two*q-two*q*ps2);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(two*q-two*q*ps2);
+    }
+    t0 = one+(q/btHc0);
+    trm1 = t0*(one-exp1/q); 
+    sqr2q = std::sqrt(four*q);
+    prob1 = prob_integral<T,reg_width>(q*sqr2q);
+    prob2 = prob_integral<T,reg_width>(sqr2q);
+    if constexpr(which_exp == 1)
+    {
+        exp2 = std::exp(q);
+    }
+    else if constexpr(which_exp == 2)
+    {
+        exp2 = exp_estrin_scheme<T,reg_width>(q);
+    }
+    t0 = four*q+q/btHc0+(four*q*q)/btHc0;
+    t1 = exp2/(sqr2q*C1253314137315500251207882642406);
+    trm2 = t0*t1; 
+    trm3 = prob1-prob2; 
+    del232 = trm1-trm2*trm3;
+    return (del232); 
 }
 
 }
