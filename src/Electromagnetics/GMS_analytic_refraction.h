@@ -3456,6 +3456,85 @@ T analytic_sol_tropo_del2_wvle5cm_deg0_80_f523(const T delnA, T z0,
     return (del2); 
 }
 
+/*
+   ! formula: 5.22, page: 96
+*/
+template<typename T ,std::size_t reg_width,std::int32_t which_tan, 
+         std::int32_t which_exp,std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del1_wvle5cm_deg0_80_f522(const T delnA,T z0,
+                                               const T beta,const T Hc0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    constexpr T one = static_cast<T>(1.0);
+    T del1; 
+    T tgz0, btHc0, exp1, rat; 
+    btHc0  = beta*Hc0;
+    if constexpr(which_tan == 1)
+    {
+        tgz0 = std::tan(z0);
+    } 
+    else if constexpr(which_tan == 2)
+    {
+        tgz0 = approximated_tan<T,reg_width>(z0);
+    }    
+    if constexpr(which_exp == 1)
+    {
+        exp1 = std::exp(-btHc0);
+    }  
+    else if constexpr(which_exp == 2)
+    {
+        exp1 = exp_estrin_scheme<T,reg_width>(-btHc0);
+    }       
+    rat = (one-exp1)/btHc0;
+    del1 = delnA*tgz0*(one-rat);
+    return (del1);
+}
+
+/*
+    ! Final calculation of refractive angle.
+        ! Formula 5.17, page: 95
+*/
+template<typename T ,std::size_t reg_width,
+          std::int32_t which_tan,
+          std::int32_t which_exp,
+          std::int32_t which_cos,
+          std::int32_t which_sin,
+          std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T refraction_angle_tropo_wvle5cm_f517(const T delnA, T z0,
+                                      const T beta,const T Hc0,
+                                      const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_sin == 1 || which_sin == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    T alpha;
+    T del1, del2; 
+    del1 = analytic_sol_tropo_del1_wvle5cm_deg0_80_f522<T,reg_width,which_tan,which_exp>(delnA,z0,beta,Hc0);
+    del2 = analytic_sol_tropo_del2_wvle5cm_deg0_80_f523<T,reg_width,which_tan,which_exp,which_cos,which_sin>(delnA,z0,beta,Hc0,R0);
+    alpha = del1+del2;
+    return (alpha); 
+}
+
 }
 
 }
