@@ -3420,6 +3420,42 @@ T analytic_sol_tropo_del23_wvle5cm_deg0_80_f526(const T delnA, T z0,
     return (del23);
 }
 
+/*
+   ! formula: 5.23, page: 96
+*/
+template<typename T ,std::size_t reg_width,
+          std::int32_t which_tan,
+          std::int32_t which_exp,
+          std::int32_t which_cos,
+          std::int32_t which_sin,
+          std::size_t SimdLen = reg_width / sizeof(T)>
+static inline 
+T analytic_sol_tropo_del2_wvle5cm_deg0_80_f523(const T delnA, T z0,
+                                                const T beta,const T Hc0,
+                                                const T R0) noexcept
+{
+    static_assert(reg_width == 32ull || reg_width == 64ull,
+                  "Invalid argument passed: accepting only 32ull or 64ull.");
+    static_assert(SimdLen > 0, "SimdLen must be greater than 0.");
+    static_assert(std::is_floating_point<T>::value == true, 
+                  "Invalid template argument: accepting only float types!!");
+    static_assert(which_tan == 1 || which_tan == 2,
+                  "Invalid argument passed: accepting only: which_tan == 1 or which_tan == 2.");
+    static_assert(which_exp == 1 || which_exp == 2,
+                  "Invalid argument passed: accepting only: which_exp == 1 or which_exp == 2.");
+    static_assert(which_cos == 1 || which_cos == 2,
+                  "Invalid argument passed: accepting only: which_cos == 1 or which_cos == 2.");
+    static_assert(which_sin == 1 || which_sin == 2,
+                  "Invalid argument passed: accepting only: which_sin == 1 or which_sin == 2.");
+    T del2;
+    T del21, del22, del23; 
+    del21 =  analytic_sol_tropo_del21_wvle5cm_deg0_80_f524<T,reg_width,which_tan,which_exp,which_cos>(delnA,z0,beta,Hc0); 
+    del22 =  analytic_sol_tropo_del22_wvle5cm_deg0_80_f525<T,reg_width,which_tan,which_exp,which_sin>(delnA,z0,beta,Hc0,R0);
+    del23 =  analytic_sol_tropo_del23_wvle5cm_deg0_80_f526<T,reg_width,which_tan,which_exp,which_cos>(delnA,z0,beta,Hc0,R0); 
+    del2  = del21+del22+del23;
+    return (del2); 
+}
+
 }
 
 }
