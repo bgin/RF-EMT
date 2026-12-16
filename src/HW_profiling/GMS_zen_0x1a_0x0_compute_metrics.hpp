@@ -307,6 +307,97 @@ Child	""
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool frontend_bound_bw_slots_avx512(const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8,
+                                    const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls,
+                                    const double * __restrict__ cycles_not_in_halt,
+                                    double * __restrict__ metric,
+                          const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8[i];
+            const double b = no_dispatch_per_slot_stall_reason_frontend_stalls[i];
+            const double c = cycles_not_in_halt[i];
+            metric[i] = 100.0*(b-8.0*a)/(8.0*c);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v100 = _mm512_set1_pd(100.0);
+    const __m512d v8   = _mm512_set1_pd(8.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx0);
+            __m512d a1        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx8);
+            __m512d a2        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx16);
+            __m512d a3        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx24);
+            __m512d b0        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx0);
+            __m512d b1        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx8);
+            __m512d b2        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx16);
+            __m512d b3        = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx24);
+            __m512d c0        = _mm512_loadu_pd(cycles_not_in_halt+idx0);
+            __m512d c1        = _mm512_loadu_pd(cycles_not_in_halt+idx8);
+            __m512d c2        = _mm512_loadu_pd(cycles_not_in_halt+idx16);
+            __m512d c3        = _mm512_loadu_pd(cycles_not_in_halt+idx24);
+            __m512d trm0      = _mm512_sub_pd(b0,_mm512_mul_pd(v8,a0));
+            __m512d rat0      = _mm512_mul_pd(v100,_mm512_div_pd(trm0,_mm512_mul_pd(v8,c0)));
+            __m512d trm1      = _mm512_sub_pd(b1,_mm512_mul_pd(v8,a1));
+            __m512d rat1      = _mm512_mul_pd(v100,_mm512_div_pd(trm1,_mm512_mul_pd(v8,c1)));
+            __m512d trm2      = _mm512_sub_pd(b2,_mm512_mul_pd(v8,a2));
+            __m512d rat2      = _mm512_mul_pd(v100,_mm512_div_pd(trm2,_mm512_mul_pd(v8,c2)));
+            __m512d trm3      = _mm512_sub_pd(b3,_mm512_mul_pd(v8,a3));
+            __m512d rat3      = _mm512_mul_pd(v100,_mm512_div_pd(trm3,_mm512_mul_pd(v8,c3)));
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m512d b   = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m512d c   = _mm512_loadu_pd(cycles_not_in_halt+i);
+        __m512d trm = _mm512_sub_pd(b,_mm512_mul_pd(v8,a));
+        __m512d rat = _mm512_mul_pd(v100,_mm512_div_pd(trm,_mm512_mul_pd(v8,c)));
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m512d trm    = _mm512_sub_pd(b_tail,_mm512_mul_pd(v8,a_tail));
+        __m512d rat    = _mm512_mul_pd(v100,_mm512_div_pd(trm,_mm512_mul_pd(v8,c_tail)));
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+
 
 }
 
