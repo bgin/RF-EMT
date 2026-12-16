@@ -1,0 +1,145 @@
+/* Copyright (C) Bernard Gingold, 2020-2026 
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+#ifndef __GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_HPP__
+#define __GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_HPP__ 160520260534
+
+
+#include <cstdint>
+#include <immintrin.h>
+#include "GMS_config.h"
+
+namespace file_info 
+{
+
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MAJOR = 1;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MINOR = 1;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MICRO = 0;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_FULLVER =
+       1000U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MAJOR+100U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MINOR+
+       10U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_MICRO;
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_CREATION_DATE[]  = "16-05-2026 05:38AM +00200 (SAT 16 MAY 2026 GMT+2)";
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_BUILD_DATE[]    = __DATE__; 
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_BUILD_TIME[]    = __TIME__;
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AUTHOR[]        = "Programmer: Bernard Gingold, beniekg@gmail.com";
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_SYNOPSIS[]      = "Zen family: 0x1a model: 0x0 core metrics SIMD-computated.";
+}
+
+namespace gms
+{
+
+namespace hw_profiling
+{
+
+/*
+Abbreviation	"NonPrintingPmcGrp02SmtGoodBadStall"
+Name	"NonPrintingPmcGrp02SmtGoodBadStall"
+Expression	"(no_dispatch_per_slot.stall_reason.smt_contention)/(cycles_not_in_halt)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool stall_smt_contention_avx512(const double * __restrict__ no_dispatch_per_slot_stall_reason_smt_contention,
+                                 const double * __restrict__ cycles_not_in_halt,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)
+{   
+    bool ret_status = false;
+    std::size_t i;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_smt_contention[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = a/b;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx0);
+            __m512d a1 = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx8);
+            __m512d a2 = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx16);
+            __m512d a3 = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx24);
+            __m512d b0 = _mm512_loadu_pd(cycles_not_in_halt+idx0);
+            __m512d b1 = _mm512_loadu_pd(cycles_not_in_halt+idx8);
+            __m512d b2 = _mm512_loadu_pd(cycles_not_in_halt+idx16);
+            __m512d b3 = _mm512_loadu_pd(cycles_not_in_halt+idx24);
+            __m512d ratio0 = _mm512_div_pd(a0,b0);
+            __m512d ratio1 = _mm512_div_pd(a1,b1);
+            __m512d ratio2 = _mm512_div_pd(a2,b2);
+            __m512d ratio3 = _mm512_div_pd(a3,b3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+i);
+        __m512d b = _mm512_loadu_pd(cycles_not_in_halt+i);
+        __m512d ratio = _mm512_div_pd(a,b);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_smt_contention+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m512d ratio = _mm512_div_pd(a_tail,b_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+    ret_status= true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp03TopDownFrontendBound"
+Name	"Frontend Bound (% slots)"
+Expression	"(100)*((no_dispatch_per_slot.stall_reason.frontend_stalls)/(cycles_not_in_halt))/(8)"
+Description	""
+Child	"PmcGrp03TopDownFrontendBoundLatency,PmcGrp03TopDownFrontendBoundBw"
+Unit	""
+Type	"core"
+*/
+
+
+}
+
+}
+
+#endif /*__GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_HPP__*/
