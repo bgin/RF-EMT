@@ -879,6 +879,97 @@ Child	""
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool backend_bound_memory_avx512(const double * __restrict__ backend_bound_adj, /* result i.e. metric of backend_bound_adj_avx512*/
+                                 const double * __restrict__ no_retire_missing_ls_comp_self_older,
+                                 const double * __restrict__ cycles_with_no_retire_not_complete_self,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = backend_bound_adj[i];
+            const double b = no_retire_missing_ls_comp_self_older[i];
+            const double c = cycles_with_no_retire_not_complete_self[i];
+            metric[i] = a*b/c;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(backend_bound_adj+idx0);
+            __m512d a1        = _mm512_loadu_pd(backend_bound_adj+idx8);
+            __m512d a2        = _mm512_loadu_pd(backend_bound_adj+idx16);
+            __m512d a3        = _mm512_loadu_pd(backend_bound_adj+idx24);
+            __m512d b0        = _mm512_loadu_pd(no_retire_missing_ls_comp_self_older+idx0);
+            __m512d b1        = _mm512_loadu_pd(no_retire_missing_ls_comp_self_older+idx8);
+            __m512d b2        = _mm512_loadu_pd(no_retire_missing_ls_comp_self_older+idx16);
+            __m512d b3        = _mm512_loadu_pd(no_retire_missing_ls_comp_self_older+idx24);
+            __m512d c0        = _mm512_loadu_pd(cycles_with_no_retire_not_complete_self+idx0);
+            __m512d c1        = _mm512_loadu_pd(cycles_with_no_retire_not_complete_self+idx8);
+            __m512d c2        = _mm512_loadu_pd(cycles_with_no_retire_not_complete_self+idx16);
+            __m512d c3        = _mm512_loadu_pd(cycles_with_no_retire_not_complete_self+idx24);
+            __m512d rat0      = _mm512_div_pd(_mm512_mul_pd(a0,b0),c0);
+            __m512d rat1      = _mm512_div_pd(_mm512_mul_pd(a1,b1),c1);
+            __m512d rat2      = _mm512_div_pd(_mm512_mul_pd(a2,b2),c2);
+            __m512d rat3      = _mm512_div_pd(_mm512_mul_pd(a3,b3),c3);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(backend_bound_adj+i);
+        __m512d b   = _mm512_loadu_pd(no_retire_missing_ls_comp_self_older+i);
+        __m512d c   = _mm512_loadu_pd(cycles_with_no_retire_not_complete_self+i);
+        __m512d rat = _mm512_div_pd(_mm512_mul_pd(a,b),c);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,backend_bound_adj+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,no_retire_missing_ls_comp_self_older+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,cycles_with_no_retire_not_complete_self+i);
+        __m512d rat    = _mm512_div_pd(_mm512_mul_pd(a_tail,b_tail),c_tail);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp02BackendBoundCpu"
+Name	"... CPU (% slots)"
+Expression	"(PmcGrp02TopDownBackendBound)*(((cycles_with_no_retire.not_complete_self))-(no_retire_missing_ls_comp_self_older))/((cycles_with_no_retire.not_complete_self))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 }
 
