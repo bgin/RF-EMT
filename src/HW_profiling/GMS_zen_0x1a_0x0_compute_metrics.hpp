@@ -579,7 +579,7 @@ bool mispredicted_slots_avx512(const double * __restrict__ bad_speculation_slots
         __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
         __m512d a_tail = _mm512_maskz_loadu_pd(mask,bad_speculation_slots+i);
         __m512d b_tail = _mm512_maskz_loadu_pd(mask,retired_branch_instructions_mispredicted+i);
-        __m512d c_tail = _mm512_maskz_loadu_pd(mask,bp_redirects_resync);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,bp_redirects_resync+i);
         __m512d rat    = _mm512_div_pd(_mm512_mul_pd(a_tail,b_tail),_mm512_mul_pd(b_tail,c_tail));
         _mm512_mask_storeu_pd(metric+i,mask,rat);
     }
