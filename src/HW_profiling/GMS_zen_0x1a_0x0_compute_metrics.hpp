@@ -2577,6 +2577,192 @@ bool user_CPU_avx512( const double * __restrict__ retired_macro_ops_u,
     return (ret_status);
 }
 
+/*
+Abbreviation	"OsCpi"
+Name	"System CPI"
+Expression	"(cycles_not_in_halt:k)/(retired_instructions:k)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool system_CPI_avx512( const double * __restrict__ retired_instructions_k,
+                        const double * __restrict__ cycles_not_in_halt_k,
+                        double * __restrict__ metric,
+                        const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_k[i];
+            const double b = cycles_not_in_halt_k[i];
+            metric[i] = b/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(retired_instructions_k+idx0);
+            __m512d a1        = _mm512_loadu_pd(retired_instructions_k+idx8);
+            __m512d a2        = _mm512_loadu_pd(retired_instructions_k+idx16);
+            __m512d a3        = _mm512_loadu_pd(retired_instructions_k+idx24);
+            __m512d b0        = _mm512_loadu_pd(cycles_not_in_halt_k+idx0);
+            __m512d b1        = _mm512_loadu_pd(cycles_not_in_halt_k+idx8);
+            __m512d b2        = _mm512_loadu_pd(cycles_not_in_halt_k+idx16);
+            __m512d b3        = _mm512_loadu_pd(cycles_not_in_halt_k+idx24);
+            __m512d rat0      = _mm512_div_pd(b0,a0);
+            __m512d rat1      = _mm512_div_pd(b1,a1);
+            __m512d rat2      = _mm512_div_pd(b2,a2);
+            __m512d rat3      = _mm512_div_pd(b3,a3);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(retired_instructions_k+i);
+        __m512d b   = _mm512_loadu_pd(cycles_not_in_halt_k+i);
+        __m512d rat = _mm512_div_pd(b,a);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,cycles_not_in_halt_k+i);
+        __m512d rat    = _mm512_div_pd(b_tail,a_tail);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+  Abbreviation	"InstTotal"
+Name	"Total inst (M)"
+Expression	"(EventSets)*((retired_instructions:k)+(retired_instructions:u))/(1000000.0)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool total_mega_instr_avx512( const double * __restrict__ event_sets,
+                              const double * __restrict__ retired_instructions_k,
+                              const double * __restrict__ retired_instructions_u,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = event_sets[i];
+            const double b = retired_instructions_k[i];
+            const double c = retired_instructions_u[i];
+            metric[i] = a*(b+c)*0.000001;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d C000001 = _mm512_set1_pd(0.000001);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(event_sets+idx0);
+            __m512d a1        = _mm512_loadu_pd(event_sets+idx8);
+            __m512d a2        = _mm512_loadu_pd(event_sets+idx16);
+            __m512d a3        = _mm512_loadu_pd(event_sets+idx24);
+            __m512d b0        = _mm512_loadu_pd(retired_instructions_k+idx0);
+            __m512d b1        = _mm512_loadu_pd(retired_instructions_k+idx8);
+            __m512d b2        = _mm512_loadu_pd(retired_instructions_k+idx16);
+            __m512d b3        = _mm512_loadu_pd(retired_instructions_k+idx24);
+            __m512d c0        = _mm512_loadu_pd(retired_instructions_u+idx0);
+            __m512d c1        = _mm512_loadu_pd(retired_instructions_u+idx8);
+            __m512d c2        = _mm512_loadu_pd(retired_instructions_u+idx16);
+            __m512d c3        = _mm512_loadu_pd(retired_instructions_u+idx24);
+            __m512d rat0      = _mm512_mul_pd(_mm512_mul_pd(a0,_mm512_add_pd(b0,c0)),C000001);
+            __m512d rat1      = _mm512_mul_pd(_mm512_mul_pd(a1,_mm512_add_pd(b1,c1)),C000001);
+            __m512d rat2      = _mm512_mul_pd(_mm512_mul_pd(a2,_mm512_add_pd(b2,c2)),C000001);
+            __m512d rat3      = _mm512_mul_pd(_mm512_mul_pd(a3,_mm512_add_pd(b3,c3)),C000001);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(event_sets+i);
+        __m512d b   = _mm512_loadu_pd(retired_instructions_k+i);
+        __m512d c   = _mm512_loadu_pd(retired_instructions_u+i);
+        __m512d rat = _mm512_mul_pd(_mm512_mul_pd(a,_mm512_add_pd(b,c)),C000001);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,event_sets+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,retired_instructions_u+i);
+        __m512d rat    = _mm512_mul_pd(_mm512_mul_pd(a_tail,_mm512_add_pd(b_tail,c_tail)),C000001);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UopTotal"
+Name	"Total uops (M)"
+Expression	"(EventSets)*((retired_macro_ops:k)+(retired_macro_ops:u))/(1000000.0)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+
+
 }
 
 }
