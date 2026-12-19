@@ -1,0 +1,2851 @@
+/* Copyright (C) Bernard Gingold, 2020-2026 
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+#ifndef __GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_HPP__
+#define __GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_HPP__ 170520260534
+
+
+#include <cstdint>
+#include <immintrin.h>
+#include "GMS_config.h"
+
+namespace file_info 
+{
+
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MAJOR = 1;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MINOR = 1;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MICRO = 0;
+     static const unsigned int GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_FULLVER =
+       1000U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MAJOR+100U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MINOR+
+       10U*GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_MICRO;
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_CREATION_DATE[]  = "17-05-2026 06:38AM +00200 (SUN 17 MAY 2026 GMT+2)";
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_BUILD_DATE[]    = __DATE__; 
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_BUILD_TIME[]    = __TIME__;
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_AUTHOR[]        = "Programmer: Bernard Gingold, beniekg@gmail.com";
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_SYNOPSIS[]      = "Zen family: 0x1a model: 0x0 core metrics SIMD(AVX/AVX2)-computed.";
+}
+
+namespace gms
+{
+
+namespace hw_profiling
+{
+
+/*
+Abbreviation	"NonPrintingPmcGrp02SmtGoodBadStall"
+Name	"NonPrintingPmcGrp02SmtGoodBadStall"
+Expression	"(no_dispatch_per_slot.stall_reason.smt_contention)/(cycles_not_in_halt)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool stall_smt_contention_avx(const double * __restrict__ no_dispatch_per_slot_stall_reason_smt_contention,
+                                 const double * __restrict__ cycles_not_in_halt,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)
+{   
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_smt_contention[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = a/b;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0 = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx0);
+            __m256d a1 = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx4);
+            __m256d a2 = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx8);
+            __m256d a3 = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+idx12);
+            __m256d b0 = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d b1 = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d b2 = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d b3 = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d ratio0 = _mm256_div_pd(a0,b0);
+            __m256d ratio1 = _mm256_div_pd(a1,b1);
+            __m256d ratio2 = _mm256_div_pd(a2,b2);
+            __m256d ratio3 = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,ratio0);
+            _mm256_store_pd(metric+idx4,ratio1);
+            _mm256_store_pd(metric+idx8,ratio2);
+            _mm256_store_pd(metric+idx12,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_smt_contention+i);
+        __m256d b = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d ratio = _mm256_div_pd(a,b);
+        _mm256_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_smt_contention+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d ratio = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_store_pd(metric+i,mask,ratio);
+    }
+    ret_status= true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp03TopDownFrontendBound"
+Name	"Frontend Bound (% slots)"
+Expression	"(100)*((no_dispatch_per_slot.stall_reason.frontend_stalls)/(cycles_not_in_halt))/(8)"
+Description	""
+Child	"PmcGrp03TopDownFrontendBoundLatency,PmcGrp03TopDownFrontendBoundBw"
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool frontend_bound_stalls_avx(const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls,
+                                  const double * __restrict__ cycles_not_in_halt,
+                                  double * __restrict__ metric,
+                                  const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        constexpr double inv8 = 0.125;
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_frontend_stalls[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = 100.0*((a/b)*inv8);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100 = _mm256_set1_pd(100.0);
+    const __m256d vinv8= _mm256_set1_pd(0.125);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx0);
+            __m256d a1        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx4);
+            __m256d a2        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx8);
+            __m256d a3        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d rat0      = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a0,b0),vinv8));
+            __m256d rat1      = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a1,b1),vinv8));
+            __m256d rat2      = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a2,b2),vinv8));
+            __m256d rat3      = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a3,b3),vinv8));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d rat = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a,b),vinv8));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d rat    = _mm256_mul_pd(v100,_mm256_mul_pd(_mm256_div_pd(a_tail,b_tail),vinv8));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp03TopDownFrontendBoundLatency"
+Name	"... latency (% slots)"
+Expression	"(100)*(8)*(no_dispatch_per_slot.stall_reason.frontend_stalls.cmask0x8)/((8)*(cycles_not_in_halt))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool latency_slots_avx(const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8,
+                          const double * __restrict__ cycles_not_in_halt,
+                          double * __restrict__ metric,
+                          const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = 800.0*a/(8.0*b);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v800 = _mm256_set1_pd(800.0);
+    const __m256d v8   = _mm256_set1_pd(8.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx0);
+            __m256d a1        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx4);
+            __m256d a2        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx8);
+            __m256d a3        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(v800,a0),_mm256_mul_pd(v8,b0));
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(v800,a1),_mm256_mul_pd(v8,b1));
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(v800,a2),_mm256_mul_pd(v8,b2));
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(v800,a3),_mm256_mul_pd(v8,b3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(v800,a),_mm256_mul_pd(v8,b));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(v800,a_tail),_mm256_mul_pd(v8,b_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp03TopDownFrontendBoundBw"
+Name	"... BW (% slots)"
+Expression	"(100)*((no_dispatch_per_slot.stall_reason.frontend_stalls)-(8)*(no_dispatch_per_slot.stall_reason.frontend_stalls.cmask0x8))/((8)*(cycles_not_in_halt))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool frontend_bound_bw_slots_avx(const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8,
+                                    const double * __restrict__ no_dispatch_per_slot_stall_reason_frontend_stalls,
+                                    const double * __restrict__ cycles_not_in_halt,
+                                    double * __restrict__ metric,
+                          const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8[i];
+            const double b = no_dispatch_per_slot_stall_reason_frontend_stalls[i];
+            const double c = cycles_not_in_halt[i];
+            metric[i] = 100.0*(b-8.0*a)/(8.0*c);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100 = _mm256_set1_pd(100.0);
+    const __m256d v8   = _mm256_set1_pd(8.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx0);
+            __m256d a1        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx4);
+            __m256d a2        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx8);
+            __m256d a3        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+idx12);
+            __m256d b0        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx0);
+            __m256d b1        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx4);
+            __m256d b2        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx8);
+            __m256d b3        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+idx12);
+            __m256d c0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d c1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d c2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d c3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d trm0      = _mm256_sub_pd(b0,_mm256_mul_pd(v8,a0));
+            __m256d rat0      = _mm256_mul_pd(v100,_mm256_div_pd(trm0,_mm256_mul_pd(v8,c0)));
+            __m256d trm1      = _mm256_sub_pd(b1,_mm256_mul_pd(v8,a1));
+            __m256d rat1      = _mm256_mul_pd(v100,_mm256_div_pd(trm1,_mm256_mul_pd(v8,c1)));
+            __m256d trm2      = _mm256_sub_pd(b2,_mm256_mul_pd(v8,a2));
+            __m256d rat2      = _mm256_mul_pd(v100,_mm256_div_pd(trm2,_mm256_mul_pd(v8,c2)));
+            __m256d trm3      = _mm256_sub_pd(b3,_mm256_mul_pd(v8,a3));
+            __m256d rat3      = _mm256_mul_pd(v100,_mm256_div_pd(trm3,_mm256_mul_pd(v8,c3)));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m256d b   = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m256d c   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d trm = _mm256_sub_pd(b,_mm256_mul_pd(v8,a));
+        __m256d rat = _mm256_mul_pd(v100,_mm256_div_pd(trm,_mm256_mul_pd(v8,c)));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls_cmask0x8+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_frontend_stalls+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d trm    = _mm256_sub_pd(b_tail,_mm256_mul_pd(v8,a_tail));
+        __m256d rat    = _mm256_mul_pd(v100,_mm256_div_pd(trm,_mm256_mul_pd(v8,c_tail)));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01TopDownBadSpeculation"
+Name	"Bad Speculation (% slots)"
+Expression	"(100)*((source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops)-(retired_macro_ops))/((cycles_not_in_halt)*(8))"
+Description	""
+Child	"PmcGrp01BadSpeculationMispred,PmcGrp01BadSpeculationResync"
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool bad_speculation_slots_avx(const double * __restrict__ source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops,
+                                  const double * __restrict__ retired_macro_ops,
+                                  const double * __restrict__ cycles_not_in_halt,
+                                  double * __restrict__ metric,
+                                  const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops[i];
+            const double b = retired_macro_ops[i];
+            const double c = cycles_not_in_halt[i];
+            metric[i] = 100.0*(a-b)/(c*8.0);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100 = _mm256_set1_pd(100.0);
+    const __m256d v8   = _mm256_set1_pd(8.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+idx0);
+            __m256d a1        = _mm256_loadu_pd(source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+idx4);
+            __m256d a2        = _mm256_loadu_pd(source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+idx8);
+            __m256d a3        = _mm256_loadu_pd(source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops+idx12);
+            __m256d c0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d c1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d c2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d c3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d trm0      = _mm256_sub_pd(a0,b0);
+            __m256d rat0      = _mm256_mul_pd(v100,_mm256_div_pd(trm0,_mm256_mul_pd(v8,c0)));
+            __m256d trm1      = _mm256_sub_pd(a1,b1);
+            __m256d rat1      = _mm256_mul_pd(v100,_mm256_div_pd(trm1,_mm256_mul_pd(v8,c1)));
+            __m256d trm2      = _mm256_sub_pd(a2,b2);
+            __m256d rat2      = _mm256_mul_pd(v100,_mm256_div_pd(trm2,_mm256_mul_pd(v8,c2)));
+            __m256d trm3      = _mm256_sub_pd(a3,b3);
+            __m256d rat3      = _mm256_mul_pd(v100,_mm256_div_pd(trm3,_mm256_mul_pd(v8,c3)));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops+i);
+        __m256d c   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d trm = _mm256_sub_pd(a,b);
+        __m256d rat = _mm256_mul_pd(v100,_mm256_div_pd(trm,_mm256_mul_pd(v8,c)));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,source_of_op_dispatched_from_decoder_pmc_grp01_dispatched_ops+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d trm    = _mm256_sub_pd(a_tail,b_tail);
+        __m256d rat    = _mm256_mul_pd(v100,_mm256_div_pd(trm,_mm256_mul_pd(v8,c_tail)));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01BadSpeculationMispred"
+Name	"... Mispredicts (% slots)"
+Expression	"(PmcGrp01TopDownBadSpeculation)*((retired_branch_instructions_mispredicted))/(((retired_branch_instructions_mispredicted))+(bp_redirects.resync))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool mispredicted_slots_avx(const double * __restrict__ bad_speculation_slots, /* a mresult metric of kernel: bad_speculation_slots_avx */
+                              const double * __restrict__ retired_branch_instructions_mispredicted,
+                              const double * __restrict__ bp_redirects_resync,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = bad_speculation_slots[i];
+            const double b = retired_branch_instructions_mispredicted[i];
+            const double c = bp_redirects_resync[i];
+            metric[i] = a*b/(b+c);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(bad_speculation_slots+idx0);
+            __m256d a1        = _mm256_loadu_pd(bad_speculation_slots+idx4);
+            __m256d a2        = _mm256_loadu_pd(bad_speculation_slots+idx8);
+            __m256d a3        = _mm256_loadu_pd(bad_speculation_slots+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx12);
+            __m256d c0        = _mm256_loadu_pd(bp_redirects_resync+idx0);
+            __m256d c1        = _mm256_loadu_pd(bp_redirects_resync+idx4);
+            __m256d c2        = _mm256_loadu_pd(bp_redirects_resync+idx8);
+            __m256d c3        = _mm256_loadu_pd(bp_redirects_resync+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(a0,b0),_mm256_add_pd(b0,c0));
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(a1,b1),_mm256_add_pd(b1,c1));
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(a2,b2),_mm256_add_pd(b2,c2));
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(a3,b3),_mm256_add_pd(b3,c3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(bad_speculation_slots+i);
+        __m256d b   = _mm256_loadu_pd(retired_branch_instructions_mispredicted+i);
+        __m256d c   = _mm256_loadu_pd(bp_redirects_resync+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(a,b),_mm256_add_pd(b,c));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,bad_speculation_slots+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_branch_instructions_mispredicted+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,bp_redirects_resync+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(a_tail,b_tail),_mm256_mul_pd(b_tail,c_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01BadSpeculationResync"
+Name	"... Pipeline Restarts (% slots)"
+Expression	"(PmcGrp01TopDownBadSpeculation)*((bp_redirects.resync))/((retired_branch_instructions_mispredicted)+((bp_redirects.resync)))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool pipeline_restarts_avx(const double * __restrict__ bad_speculation_slots, /* a mresult metric of kernel: bad_speculation_slots_avx */
+                              const double * __restrict__ retired_branch_instructions_mispredicted,
+                              const double * __restrict__ bp_redirects_resync,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = bad_speculation_slots[i];
+            const double b = retired_branch_instructions_mispredicted[i];
+            const double c = bp_redirects_resync[i];
+            metric[i] = a*c/(b+c);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(bad_speculation_slots+idx0);
+            __m256d a1        = _mm256_loadu_pd(bad_speculation_slots+idx4);
+            __m256d a2        = _mm256_loadu_pd(bad_speculation_slots+idx8);
+            __m256d a3        = _mm256_loadu_pd(bad_speculation_slots+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_branch_instructions_mispredicted+idx12);
+            __m256d c0        = _mm256_loadu_pd(bp_redirects_resync+idx0);
+            __m256d c1        = _mm256_loadu_pd(bp_redirects_resync+idx4);
+            __m256d c2        = _mm256_loadu_pd(bp_redirects_resync+idx8);
+            __m256d c3        = _mm256_loadu_pd(bp_redirects_resync+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(a0,c0),_mm256_add_pd(b0,c0));
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(a1,c1),_mm256_add_pd(b1,c1));
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(a2,c2),_mm256_add_pd(b2,c2));
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(a3,c3),_mm256_add_pd(b3,c3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(bad_speculation_slots+i);
+        __m256d b   = _mm256_loadu_pd(retired_branch_instructions_mispredicted+i);
+        __m256d c   = _mm256_loadu_pd(bp_redirects_resync+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(a,c),_mm256_add_pd(b,c));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,bad_speculation_slots+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_branch_instructions_mispredicted+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,bp_redirects_resync+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(a_tail,c_tail),_mm256_mul_pd(b_tail,c_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp02TopDownBackendBoundRaw"
+Name	"Backend Bound (unadjusted) (% slots)"
+Expression	"(100)*((no_dispatch_per_slot.stall_reason.backend_stalls)/(cycles_not_in_halt))/(8)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool backend_bound_unadj_avx(const double * __restrict__ no_dispatch_per_slot_stall_reason_backend_stalls,
+                                const double * __restrict__ cycles_not_in_halt,
+                                double * __restrict__ metric,
+                                const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = no_dispatch_per_slot_stall_reason_backend_stalls[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = 100.0*a/(b*0.125);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100  = _mm256_set1_pd(100.0);
+    const __m256d vinv8 = _mm256_set1_pd(0.125);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_backend_stalls+idx0);
+            __m256d a1        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_backend_stalls+idx4);
+            __m256d a2        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_backend_stalls+idx8);
+            __m256d a3        = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_backend_stalls+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(v100,a0),_mm256_mul_pd(vinv8,b0));
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(v100,a1),_mm256_mul_pd(vinv8,b1));
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(v100,a2),_mm256_mul_pd(vinv8,b2));
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(v100,a3),_mm256_mul_pd(vinv8,b3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(no_dispatch_per_slot_stall_reason_backend_stalls+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(v100,a),_mm256_mul_pd(vinv8,b));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,no_dispatch_per_slot_stall_reason_backend_stalls+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(v100,a_tail),_mm256_mul_pd(vinv8,b_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp02TopDownBackendBound"
+Name	"Backend Bound (adjusted) (% slots)"
+Expression	"(PmcGrp02TopDownBackendBoundRaw)+((100)*(NonPrintingPmcGrp02SmtGoodBadStall)/(8))*((additional_resource_stalls.stall.sub_event30)/(cycles_not_in_halt))"
+Description	""
+Child	"PmcGrp02BackendBoundMemory,PmcGrp02BackendBoundCpu"
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool backend_bound_adj_avx(const double * __restrict__ backend_bound_unadj,
+                              const double * __restrict__ stall_smt_contention,
+                              const double * __restrict__ additional_resource_stalls_stall_sub_event30,
+                              const double * __restrict__ cycles_not_in_halt,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = backend_bound_unadj[i];
+            const double b = stall_smt_contention[i];
+            const double c = additional_resource_stalls_stall_sub_event30[i];
+            const double d = cycles_not_in_halt[i];
+            metric[i] = a+(100.0*b*0.125)*(c/d);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100  = _mm256_set1_pd(100.0);
+    const __m256d vinv8 = _mm256_set1_pd(0.125);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(backend_bound_unadj+idx0);
+            __m256d a1        = _mm256_loadu_pd(backend_bound_unadj+idx4);
+            __m256d a2        = _mm256_loadu_pd(backend_bound_unadj+idx8);
+            __m256d a3        = _mm256_loadu_pd(backend_bound_unadj+idx12);
+            __m256d b0        = _mm256_loadu_pd(stall_smt_contention+idx0);
+            __m256d b1        = _mm256_loadu_pd(stall_smt_contention+idx4);
+            __m256d b2        = _mm256_loadu_pd(stall_smt_contention+idx8);
+            __m256d b3        = _mm256_loadu_pd(stall_smt_contention+idx12);
+            __m256d trm0      = _mm256_mul_pd(v100,_mm256_mul_pd(b0,vinv8));
+            __m256d c0        = _mm256_loadu_pd(additional_resource_stalls_stall_sub_event30+idx0);
+            __m256d trm1      = _mm256_mul_pd(v100,_mm256_mul_pd(b1,vinv8));
+            __m256d c1        = _mm256_loadu_pd(additional_resource_stalls_stall_sub_event30+idx4);
+            __m256d trm2      = _mm256_mul_pd(v100,_mm256_mul_pd(b2,vinv8));
+            __m256d c2        = _mm256_loadu_pd(additional_resource_stalls_stall_sub_event30+idx8);
+            __m256d trm3      = _mm256_mul_pd(v100,_mm256_mul_pd(b3,vinv8));
+            __m256d c3        = _mm256_loadu_pd(additional_resource_stalls_stall_sub_event30+idx12);
+            __m256d d0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d d1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d d2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d d3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d rat0      = _mm256_add_pd(a0,_mm256_mul_pd(trm0,_mm256_div_pd(c0,d0)));
+            __m256d rat1      = _mm256_add_pd(a1,_mm256_mul_pd(trm1,_mm256_div_pd(c1,d1)));
+            __m256d rat2      = _mm256_add_pd(a2,_mm256_mul_pd(trm2,_mm256_div_pd(c2,d2)));
+            __m256d rat3      = _mm256_add_pd(a3,_mm256_mul_pd(trm3,_mm256_div_pd(c3,d3)));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(backend_bound_unadj+i);
+        __m256d b   = _mm256_loadu_pd(stall_smt_contention+i);
+        __m256d c   = _mm256_loadu_pd(additional_resource_stalls_stall_sub_event30+i);
+        __m256d trm = _mm256_mul_pd(v100,_mm256_mul_pd(b,vinv8));
+        __m256d d   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d rat = _mm256_add_pd(a,_mm256_mul_pd(trm,_mm256_div_pd(c,d)));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,backend_bound_unadj+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,stall_smt_contention+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,additional_resource_stalls_stall_sub_event30+i);
+        __m256d trm = _mm256_mul_pd(v100,_mm256_mul_pd(b_tail,vinv8));
+        __m256d d_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d rat    = _mm256_add_pd(a_tail,_mm256_mul_pd(trm,_mm256_div_pd(c_tail,d_tail)));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp02BackendBoundMemory"
+Name	"... Memory (% slots)"
+Expression	"(PmcGrp02TopDownBackendBound)*(no_retire_missing_ls_comp_self_older)/(cycles_with_no_retire.not_complete_self)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool backend_bound_memory_avx(const double * __restrict__ backend_bound_adj, /* result i.e. metric of backend_bound_adj_avx*/
+                                 const double * __restrict__ no_retire_missing_ls_comp_self_older,
+                                 const double * __restrict__ cycles_with_no_retire_not_complete_self,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = backend_bound_adj[i];
+            const double b = no_retire_missing_ls_comp_self_older[i];
+            const double c = cycles_with_no_retire_not_complete_self[i];
+            metric[i] = a*b/c;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(backend_bound_adj+idx0);
+            __m256d a1        = _mm256_loadu_pd(backend_bound_adj+idx4);
+            __m256d a2        = _mm256_loadu_pd(backend_bound_adj+idx8);
+            __m256d a3        = _mm256_loadu_pd(backend_bound_adj+idx12);
+            __m256d b0        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx0);
+            __m256d b1        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx4);
+            __m256d b2        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx8);
+            __m256d b3        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx12);
+            __m256d c0        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx0);
+            __m256d c1        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx4);
+            __m256d c2        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx8);
+            __m256d c3        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(a0,b0),c0);
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(a1,b1),c1);
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(a2,b2),c2);
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(a3,b3),c3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(backend_bound_adj+i);
+        __m256d b   = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+i);
+        __m256d c   = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(a,b),c);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,backend_bound_adj+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,no_retire_missing_ls_comp_self_older+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,cycles_with_no_retire_not_complete_self+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(a_tail,b_tail),c_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp02BackendBoundCpu"
+Name	"... CPU (% slots)"
+Expression	"(PmcGrp02TopDownBackendBound)*(((cycles_with_no_retire.not_complete_self))-(no_retire_missing_ls_comp_self_older))/((cycles_with_no_retire.not_complete_self))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool backend_bound_cpu_avx(const double * __restrict__ backend_bound_adj, /* result i.e. the metric of backend_bound_adj_avx*/
+                              const double * __restrict__ no_retire_missing_ls_comp_self_older,
+                              const double * __restrict__ cycles_with_no_retire_not_complete_self,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = backend_bound_adj[i];
+            const double b = no_retire_missing_ls_comp_self_older[i];
+            const double c = cycles_with_no_retire_not_complete_self[i];
+            metric[i] = a*(c-b)/c;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(backend_bound_adj+idx0);
+            __m256d a1        = _mm256_loadu_pd(backend_bound_adj+idx4);
+            __m256d a2        = _mm256_loadu_pd(backend_bound_adj+idx8);
+            __m256d a3        = _mm256_loadu_pd(backend_bound_adj+idx12);
+            __m256d b0        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx0);
+            __m256d b1        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx4);
+            __m256d b2        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx8);
+            __m256d b3        = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+idx12);
+            __m256d c0        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx0);
+            __m256d c1        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx4);
+            __m256d c2        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx8);
+            __m256d c3        = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(a0,_mm256_sub_pd(c0,b0)),c0);
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(a1,_mm256_sub_pd(c1,b1)),c1);
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(a2,_mm256_sub_pd(c2,b2)),c2);
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(a3,_mm256_sub_pd(c3,b3)),c3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(backend_bound_adj+i);
+        __m256d b   = _mm256_loadu_pd(no_retire_missing_ls_comp_self_older+i);
+        __m256d c   = _mm256_loadu_pd(cycles_with_no_retire_not_complete_self+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(a,_mm256_sub_pd(c,b)),c);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,backend_bound_adj+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,no_retire_missing_ls_comp_self_older+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,cycles_with_no_retire_not_complete_self+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(a_tail,_mm256_sub_pd(c_tail,b_tail)),c_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01TopDownRetiring"
+Name	"Retiring (% slots)"
+Expression	"(100)*(retired_macro_ops)/((cycles_not_in_halt)*(8))"
+Description	""
+Child	"PmcGrp01RetireLight,PmcGrp01RetireHeavy"
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool retiring_all_ops_avx(const double * __restrict__ retired_macro_ops,
+                             const double * __restrict__ cycles_not_in_halt,
+                             double * __restrict__ metric,
+                             const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops[i];
+            const double b = cycles_not_in_halt[i];
+            metric[i] = 100.0*a/(b*8.0);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d v100 = _mm256_set1_pd(100.0);
+    const __m256d v8   = _mm256_set1_pd(8.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(v100,a0),_mm256_mul_pd(b0,v8));
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(v100,a1),_mm256_mul_pd(b1,v8));
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(v100,a2),_mm256_mul_pd(b2,v8));
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(v100,a3),_mm256_mul_pd(b3,v8));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(v100,a),_mm256_mul_pd(b,v8));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(v100,a_tail),_mm256_mul_pd(b_tail,v8));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01RetireLight"
+Name	"... Light ops (fastpath) (%slots)"
+Expression	"(PmcGrp01TopDownRetiring)*(((retired_macro_ops))-(retired_microcode_ops))/((retired_macro_ops))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool retiring_light_ops_avx(const double * __restrict__ retired_all_ops, /* result of the retiring_all_ops_avx metric*/
+                               const double * __restrict__ retired_macro_ops,
+                               const double * __restrict__ retired_microcode_ops,
+                               double * __restrict__ metric,
+                               const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_all_ops[i];
+            const double b = retired_macro_ops[i];
+            const double c = retired_microcode_ops[i];
+            metric[i] = a*(b-c)/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_all_ops+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_all_ops+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_all_ops+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_all_ops+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops+idx12);
+            __m256d c0        = _mm256_loadu_pd(retired_microcode_ops+idx0);
+            __m256d c1        = _mm256_loadu_pd(retired_microcode_ops+idx4);
+            __m256d c2        = _mm256_loadu_pd(retired_microcode_ops+idx8);
+            __m256d c3        = _mm256_loadu_pd(retired_microcode_ops+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_mul_pd(a0,_mm256_sub_pd(b0,c0)),b0);
+            __m256d rat1      = _mm256_div_pd(_mm256_mul_pd(a1,_mm256_sub_pd(b1,c1)),b1);
+            __m256d rat2      = _mm256_div_pd(_mm256_mul_pd(a2,_mm256_sub_pd(b2,c2)),b2);
+            __m256d rat3      = _mm256_div_pd(_mm256_mul_pd(a3,_mm256_sub_pd(b3,c3)),b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_all_ops+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops+i);
+        __m256d c   = _mm256_loadu_pd(retired_microcode_ops+i);
+        __m256d rat = _mm256_div_pd(_mm256_mul_pd(a,_mm256_sub_pd(b,c)),b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_all_ops+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,retired_microcode_ops+i);
+        __m256d rat    = _mm256_div_pd(_mm256_mul_pd(a_tail,_mm256_sub_pd(b_tail,c_tail)),b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"PmcGrp01RetireHeavy"
+Name	"... Heavy ops (microcode) (%slots)"
+Expression	"(PmcGrp01TopDownRetiring)*((retired_microcode_ops))/(retired_macro_ops)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool retiring_heavy_ops_avx(const double * __restrict__ retired_all_ops, /* result of the retiring_all_ops_avx metric*/
+                               const double * __restrict__ retired_macro_ops,
+                               const double * __restrict__ retired_microcode_ops,
+                               double * __restrict__ metric,
+                               const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_all_ops[i];
+            const double b = retired_macro_ops[i];
+            const double c = retired_microcode_ops[i];
+            metric[i] = a*(c/b);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_all_ops+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_all_ops+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_all_ops+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_all_ops+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops+idx12);
+            __m256d c0        = _mm256_loadu_pd(retired_microcode_ops+idx0);
+            __m256d c1        = _mm256_loadu_pd(retired_microcode_ops+idx4);
+            __m256d c2        = _mm256_loadu_pd(retired_microcode_ops+idx8);
+            __m256d c3        = _mm256_loadu_pd(retired_microcode_ops+idx12);
+            __m256d rat0      = _mm256_mul_pd(a0,_mm256_div_pd(c0,b0));
+            __m256d rat1      = _mm256_mul_pd(a1,_mm256_div_pd(c1,b1));
+            __m256d rat2      = _mm256_mul_pd(a2,_mm256_div_pd(c2,b2));
+            __m256d rat3      = _mm256_mul_pd(a3,_mm256_div_pd(c3,b3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_all_ops+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops+i);
+        __m256d c   = _mm256_loadu_pd(retired_microcode_ops+i);
+        __m256d rat = _mm256_mul_pd(a,_mm256_div_pd(c,b));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_all_ops+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,retired_microcode_ops+i);
+        __m256d rat    = _mm256_mul_pd(a_tail,_mm256_div_pd(c_tail,b_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Ipc1"
+Name	"Avg IPC (w/ halt)"
+Expression	"(OsUserInst)/((tsc)*(aperf)/(mperf))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_IPC_halted_avx( const double * __restrict__ os_user_inst, /* result of the metric: */
+                            const double * __restrict__ tsc,
+                            const double * __restrict__ aperf,
+                            const double * __restrict__ mperf,
+                            double * __restrict__ metric,
+                            const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = os_user_inst[i];
+            const double b = tsc[i];
+            const double c = aperf[i];
+            const double d = mperf[i];
+            metric[i] = a/(b*c/d);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(os_user_inst+idx0);
+            __m256d a1        = _mm256_loadu_pd(os_user_inst+idx4);
+            __m256d a2        = _mm256_loadu_pd(os_user_inst+idx8);
+            __m256d a3        = _mm256_loadu_pd(os_user_inst+idx12);
+            __m256d b0        = _mm256_loadu_pd(tsc+idx0);
+            __m256d b1        = _mm256_loadu_pd(tsc+idx4);
+            __m256d b2        = _mm256_loadu_pd(tsc+idx8);
+            __m256d b3        = _mm256_loadu_pd(tsc+idx12);
+            __m256d c0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d c1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d c2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d c3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d d0        = _mm256_loadu_pd(mperf+idx0);
+            __m256d d1        = _mm256_loadu_pd(mperf+idx4);
+            __m256d d2        = _mm256_loadu_pd(mperf+idx8);
+            __m256d d3        = _mm256_loadu_pd(mperf+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,_mm256_div_pd(_mm256_mul_pd(b0,c0),d0));
+            __m256d rat1      = _mm256_div_pd(a1,_mm256_div_pd(_mm256_mul_pd(b1,c1),d1));
+            __m256d rat2      = _mm256_div_pd(a2,_mm256_div_pd(_mm256_mul_pd(b2,c2),d2));
+            __m256d rat3      = _mm256_div_pd(a3,_mm256_div_pd(_mm256_mul_pd(b3,c3),d3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(os_user_inst+i);
+        __m256d b   = _mm256_loadu_pd(tsc+i);
+        __m256d c   = _mm256_loadu_pd(aperf+i);
+        __m256d d   = _mm256_loadu_pd(mperf+i);
+        __m256d rat = _mm256_div_pd(a,_mm256_div_pd(_mm256_mul_pd(b,c),d));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,os_user_inst+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,tsc+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d d_tail = _mm256_maskz_loadu_pd(mask,mperf+i);
+        __m256d rat    = _mm256_div_pd(a_tail,_mm256_div_pd(_mm256_mul_pd(b_tail,c_tail),d_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Upc1"
+Name	"Avg UPC (w/ halt)"
+Expression	"((retired_macro_ops:k)+(retired_macro_ops:u))/((tsc)*(aperf)/(mperf))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_UPC_halted_avx( const double * __restrict__ retired_macro_ops_k,
+                            const double * __restrict__ retired_macro_ops_u,
+                            const double * __restrict__ tsc,
+                            const double * __restrict__ aperf,
+                            const double * __restrict__ mperf,
+                            double * __restrict__ metric,
+                            const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_k[i];
+            const double b = retired_macro_ops_u[i];
+            const double c = tsc[i];
+            const double d = aperf[i];
+            const double e = mperf[i];
+            metric[i] = (a+b)/(c*d/e);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d c0        = _mm256_loadu_pd(tsc+idx0);
+            __m256d c1        = _mm256_loadu_pd(tsc+idx4);
+            __m256d c2        = _mm256_loadu_pd(tsc+idx8);
+            __m256d c3        = _mm256_loadu_pd(tsc+idx12);
+            __m256d d0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d d1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d d2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d d3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d e0        = _mm256_loadu_pd(mperf+idx0);
+            __m256d e1        = _mm256_loadu_pd(mperf+idx4);
+            __m256d e2        = _mm256_loadu_pd(mperf+idx8);
+            __m256d e3        = _mm256_loadu_pd(mperf+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_add_pd(a0,b0),_mm256_div_pd(_mm256_mul_pd(c0,d0),e0));
+            __m256d rat1      = _mm256_div_pd(_mm256_add_pd(a1,b1),_mm256_div_pd(_mm256_mul_pd(c1,d1),e1));
+            __m256d rat2      = _mm256_div_pd(_mm256_add_pd(a2,b2),_mm256_div_pd(_mm256_mul_pd(c2,d2),e2));
+            __m256d rat3      = _mm256_div_pd(_mm256_add_pd(a3,b3),_mm256_div_pd(_mm256_mul_pd(c3,d3),e3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d c   = _mm256_loadu_pd(tsc+i);
+        __m256d d   = _mm256_loadu_pd(aperf+i);
+        __m256d e   = _mm256_loadu_pd(mperf+i);
+        __m256d rat = _mm256_div_pd(_mm256_add_pd(a,b),_mm256_div_pd(_mm256_mul_pd(c,d),e));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,tsc+i);
+        __m256d d_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d e_tail = _mm256_maskz_loadu_pd(mask,mperf+i);
+        __m256d rat    = _mm256_div_pd(_mm256_add_pd(a_tail,b_tail),_mm256_div_pd(_mm256_mul_pd(c_tail,d_tail),e_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Cpi1"
+Name	"Avg CPI (w/ halt)"
+Expression	"((tsc)*(aperf)/(mperf))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_CPI_halted_avx( const double * __restrict__ os_user_inst, /* result of the metric: */
+                            const double * __restrict__ tsc,
+                            const double * __restrict__ aperf,
+                            const double * __restrict__ mperf,
+                            double * __restrict__ metric,
+                            const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = os_user_inst[i];
+            const double b = tsc[i];
+            const double c = aperf[i];
+            const double d = mperf[i];
+            metric[i] = (b*c/d)/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(os_user_inst+idx0);
+            __m256d a1        = _mm256_loadu_pd(os_user_inst+idx4);
+            __m256d a2        = _mm256_loadu_pd(os_user_inst+idx8);
+            __m256d a3        = _mm256_loadu_pd(os_user_inst+idx12);
+            __m256d b0        = _mm256_loadu_pd(tsc+idx0);
+            __m256d b1        = _mm256_loadu_pd(tsc+idx4);
+            __m256d b2        = _mm256_loadu_pd(tsc+idx8);
+            __m256d b3        = _mm256_loadu_pd(tsc+idx12);
+            __m256d c0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d c1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d c2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d c3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d d0        = _mm256_loadu_pd(mperf+idx0);
+            __m256d d1        = _mm256_loadu_pd(mperf+idx4);
+            __m256d d2        = _mm256_loadu_pd(mperf+idx8);
+            __m256d d3        = _mm256_loadu_pd(mperf+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b0,c0),d0),a0);
+            __m256d rat1      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b1,c1),d1),a1);
+            __m256d rat2      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b2,c2),d2),a2);
+            __m256d rat3      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b3,c3),d3),a3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(os_user_inst+i);
+        __m256d b   = _mm256_loadu_pd(tsc+i);
+        __m256d c   = _mm256_loadu_pd(aperf+i);
+        __m256d d   = _mm256_loadu_pd(mperf+i);
+        __m256d rat = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b,c),d),a);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,os_user_inst+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,tsc+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d d_tail = _mm256_maskz_loadu_pd(mask,mperf+i);
+        __m256d rat    = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(b_tail,c_tail),d_tail),a_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+  Abbreviation	"Cpu1"
+Name	"Avg CPU (w/ halt)"
+Expression	"((tsc)*(aperf)/(mperf))/((retired_macro_ops:k)+(retired_macro_ops:u))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_CPU_halted_avx( const double * __restrict__ retired_macro_ops_k,
+                            const double * __restrict__ retired_macro_ops_u,
+                            const double * __restrict__ tsc,
+                            const double * __restrict__ aperf,
+                            const double * __restrict__ mperf,
+                            double * __restrict__ metric,
+                            const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_k[i];
+            const double b = retired_macro_ops_u[i];
+            const double c = tsc[i];
+            const double d = aperf[i];
+            const double e = mperf[i];
+            metric[i] = (c*d/e)/(a+b);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d c0        = _mm256_loadu_pd(tsc+idx0);
+            __m256d c1        = _mm256_loadu_pd(tsc+idx4);
+            __m256d c2        = _mm256_loadu_pd(tsc+idx8);
+            __m256d c3        = _mm256_loadu_pd(tsc+idx12);
+            __m256d d0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d d1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d d2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d d3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d e0        = _mm256_loadu_pd(mperf+idx0);
+            __m256d e1        = _mm256_loadu_pd(mperf+idx4);
+            __m256d e2        = _mm256_loadu_pd(mperf+idx8);
+            __m256d e3        = _mm256_loadu_pd(mperf+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c0,d0),e0),_mm256_add_pd(a0,b0));
+            __m256d rat1      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c1,d1),e1),_mm256_add_pd(a1,b1));
+            __m256d rat2      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c2,d2),e2),_mm256_add_pd(a2,b2));
+            __m256d rat3      = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c3,d3),e3),_mm256_add_pd(a3,b3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d c   = _mm256_loadu_pd(tsc+i);
+        __m256d d   = _mm256_loadu_pd(aperf+i);
+        __m256d e   = _mm256_loadu_pd(mperf+i);
+        __m256d rat = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c,d),e),_mm256_add_pd(a,b));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,tsc+i);
+        __m256d d_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d e_tail = _mm256_maskz_loadu_pd(mask,mperf+i);
+        __m256d rat    = _mm256_div_pd(_mm256_div_pd(_mm256_mul_pd(c_tail,d_tail),e_tail),_mm256_add_pd(a_tail,b_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Ipc2"
+Name	"Avg IPC (w/o halt)"
+Expression	"(OsUserInst)/(aperf)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_IPC_unhalted_avx(const double * __restrict__ os_user_inst,
+                             const double * __restrict__ aperf,
+                             double * __restrict__ metric,
+                             const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = os_user_inst[i];
+            const double b = aperf[i];
+            metric[i] = a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(os_user_inst+idx0);
+            __m256d a1        = _mm256_loadu_pd(os_user_inst+idx4);
+            __m256d a2        = _mm256_loadu_pd(os_user_inst+idx8);
+            __m256d a3        = _mm256_loadu_pd(os_user_inst+idx12);
+            __m256d b0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d b1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d b2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d b3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,b0);
+            __m256d rat1      = _mm256_div_pd(a1,b1);
+            __m256d rat2      = _mm256_div_pd(a2,b2);
+            __m256d rat3      = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(os_user_inst+i);
+        __m256d b   = _mm256_loadu_pd(aperf+i);
+        __m256d rat = _mm256_div_pd(a,b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,os_user_inst+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d rat    = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Upc2"
+Name	"Avg UPC (w/o halt)"
+Expression	"((retired_macro_ops:k)+(retired_macro_ops:u))/(aperf)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_UPC_unhalted_avx( const double * __restrict__ retired_macro_ops_k,
+                              const double * __restrict__ retired_macro_ops_u,
+                              const double * __restrict__ aperf,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_k[i];
+            const double b = retired_macro_ops_u[i];
+            const double c = aperf[i];
+            metric[i] = (a+b)/c;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d c0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d c1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d c2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d c3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d rat0      = _mm256_div_pd(_mm256_add_pd(a0,b0),c0);
+            __m256d rat1      = _mm256_div_pd(_mm256_add_pd(a1,b1),c1);
+            __m256d rat2      = _mm256_div_pd(_mm256_add_pd(a2,b2),c2);
+            __m256d rat3      = _mm256_div_pd(_mm256_add_pd(a3,b3),c3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d c   = _mm256_loadu_pd(aperf+i);
+        __m256d rat = _mm256_div_pd(_mm256_add_pd(a,b),c);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d rat    = _mm256_div_pd(_mm256_add_pd(a_tail,b_tail),c_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Cpi2"
+Name	"Avg CPI (w/o halt)"
+Expression	"(aperf)/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_CPI_unhalted_avx(const double * __restrict__ os_user_inst,
+                             const double * __restrict__ aperf,
+                             double * __restrict__ metric,
+                             const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = os_user_inst[i];
+            const double b = aperf[i];
+            metric[i] = b/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(os_user_inst+idx0);
+            __m256d a1        = _mm256_loadu_pd(os_user_inst+idx4);
+            __m256d a2        = _mm256_loadu_pd(os_user_inst+idx8);
+            __m256d a3        = _mm256_loadu_pd(os_user_inst+idx12);
+            __m256d b0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d b1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d b2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d b3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d rat0      = _mm256_div_pd(b0,a0);
+            __m256d rat1      = _mm256_div_pd(b1,a1);
+            __m256d rat2      = _mm256_div_pd(b2,a2);
+            __m256d rat3      = _mm256_div_pd(b3,a3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(os_user_inst+i);
+        __m256d b   = _mm256_loadu_pd(aperf+i);
+        __m256d rat = _mm256_div_pd(b,a);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,os_user_inst+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d rat    = _mm256_div_pd(b_tail,a_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"Cpu2"
+Name	"Avg CPU (w/o halt)"
+Expression	"(aperf)/((retired_macro_ops:k)+(retired_macro_ops:u))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool avg_CPU_unhalted_avx( const double * __restrict__ retired_macro_ops_k,
+                              const double * __restrict__ retired_macro_ops_u,
+                              const double * __restrict__ aperf,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_k[i];
+            const double b = retired_macro_ops_u[i];
+            const double c = aperf[i];
+            metric[i] = c/(a+b);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d c0        = _mm256_loadu_pd(aperf+idx0);
+            __m256d c1        = _mm256_loadu_pd(aperf+idx4);
+            __m256d c2        = _mm256_loadu_pd(aperf+idx8);
+            __m256d c3        = _mm256_loadu_pd(aperf+idx12);
+            __m256d rat0      = _mm256_div_pd(c0,_mm256_add_pd(a0,b0));
+            __m256d rat1      = _mm256_div_pd(c1,_mm256_add_pd(a1,b1));
+            __m256d rat2      = _mm256_div_pd(c2,_mm256_add_pd(a2,b2));
+            __m256d rat3      = _mm256_div_pd(c3,_mm256_add_pd(a3,b3));
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d c   = _mm256_loadu_pd(aperf+i);
+        __m256d rat = _mm256_div_pd(c,_mm256_add_pd(a,b));
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,aperf+i);
+        __m256d rat    = _mm256_div_pd(c_tail,_mm256_add_pd(a_tail,b_tail));
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UserIpc"
+Name	"User IPC"
+Expression	"(retired_instructions:u)/(cycles_not_in_halt:u)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool user_IPC_avx( const double * __restrict__ retired_instructions_u,
+                      const double * __restrict__ cycles_not_in_halt_u,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_u[i];
+            const double b = cycles_not_in_halt_u[i];
+            metric[i] = a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_instructions_u+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_instructions_u+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_instructions_u+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_instructions_u+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_u+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,b0);
+            __m256d rat1      = _mm256_div_pd(a1,b1);
+            __m256d rat2      = _mm256_div_pd(a2,b2);
+            __m256d rat3      = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_instructions_u+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_u+i);
+        __m256d rat = _mm256_div_pd(a,b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_u+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_u+i);
+        __m256d rat    = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+ Abbreviation	"UserUpc"
+Name	"User UPC"
+Expression	"(retired_macro_ops:u)/(cycles_not_in_halt:u)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool user_UPC_avx( const double * __restrict__ retired_macro_ops_u,
+                      const double * __restrict__ cycles_not_in_halt_u,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_u[i];
+            const double b = cycles_not_in_halt_u[i];
+            metric[i] = a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_u+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,b0);
+            __m256d rat1      = _mm256_div_pd(a1,b1);
+            __m256d rat2      = _mm256_div_pd(a2,b2);
+            __m256d rat3      = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_u+i);
+        __m256d rat = _mm256_div_pd(a,b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_u+i);
+        __m256d rat    = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"OsIpc"
+Name	"System IPC"
+Expression	"(retired_instructions:k)/(cycles_not_in_halt:k)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool os_IPC_avx( const double * __restrict__ retired_instructions_k,
+                      const double * __restrict__ cycles_not_in_halt_k,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_k[i];
+            const double b = cycles_not_in_halt_k[i];
+            metric[i] = a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_instructions_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_instructions_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_instructions_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_instructions_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_k+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_k+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_k+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_k+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,b0);
+            __m256d rat1      = _mm256_div_pd(a1,b1);
+            __m256d rat2      = _mm256_div_pd(a2,b2);
+            __m256d rat3      = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_instructions_k+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_k+i);
+        __m256d rat = _mm256_div_pd(a,b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_k+i);
+        __m256d rat    = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"OsUpc"
+Name	"System UPC"
+Expression	"(retired_macro_ops:k)/(cycles_not_in_halt:k)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool os_UPC_avx(   const double * __restrict__ retired_macro_ops_k,
+                      const double * __restrict__ cycles_not_in_halt_k,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_k[i];
+            const double b = cycles_not_in_halt_k[i];
+            metric[i] = a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_k+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_k+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_k+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_k+idx12);
+            __m256d rat0      = _mm256_div_pd(a0,b0);
+            __m256d rat1      = _mm256_div_pd(a1,b1);
+            __m256d rat2      = _mm256_div_pd(a2,b2);
+            __m256d rat3      = _mm256_div_pd(a3,b3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_k+i);
+        __m256d rat = _mm256_div_pd(a,b);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_k+i);
+        __m256d rat    = _mm256_div_pd(a_tail,b_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UserCpi"
+Name	"User CPI"
+Expression	"(cycles_not_in_halt:u)/(retired_instructions:u)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool user_CPI_avx( const double * __restrict__ retired_instructions_u,
+                      const double * __restrict__ cycles_not_in_halt_u,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_u[i];
+            const double b = cycles_not_in_halt_u[i];
+            metric[i] = b/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_instructions_u+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_instructions_u+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_instructions_u+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_instructions_u+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_u+idx12);
+            __m256d rat0      = _mm256_div_pd(b0,a0);
+            __m256d rat1      = _mm256_div_pd(b1,a1);
+            __m256d rat2      = _mm256_div_pd(b2,a2);
+            __m256d rat3      = _mm256_div_pd(b3,a3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_instructions_u+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_u+i);
+        __m256d rat = _mm256_div_pd(b,a);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_u+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_u+i);
+        __m256d rat    = _mm256_div_pd(b_tail,a_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UserCpu"
+Name	"User CPU"
+Expression	"(cycles_not_in_halt:u)/(retired_macro_ops:u)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool user_CPU_avx( const double * __restrict__ retired_macro_ops_u,
+                      const double * __restrict__ cycles_not_in_halt_u,
+                      double * __restrict__ metric,
+                      const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_macro_ops_u[i];
+            const double b = cycles_not_in_halt_u[i];
+            metric[i] = b/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_u+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_u+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_u+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_u+idx12);
+            __m256d rat0      = _mm256_div_pd(b0,a0);
+            __m256d rat1      = _mm256_div_pd(b1,a1);
+            __m256d rat2      = _mm256_div_pd(b2,a2);
+            __m256d rat3      = _mm256_div_pd(b3,a3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_u+i);
+        __m256d rat = _mm256_div_pd(b,a);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_u+i);
+        __m256d rat    = _mm256_div_pd(b_tail,a_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"OsCpi"
+Name	"System CPI"
+Expression	"(cycles_not_in_halt:k)/(retired_instructions:k)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool system_CPI_avx( const double * __restrict__ retired_instructions_k,
+                        const double * __restrict__ cycles_not_in_halt_k,
+                        double * __restrict__ metric,
+                        const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_k[i];
+            const double b = cycles_not_in_halt_k[i];
+            metric[i] = b/a;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(retired_instructions_k+idx0);
+            __m256d a1        = _mm256_loadu_pd(retired_instructions_k+idx4);
+            __m256d a2        = _mm256_loadu_pd(retired_instructions_k+idx8);
+            __m256d a3        = _mm256_loadu_pd(retired_instructions_k+idx12);
+            __m256d b0        = _mm256_loadu_pd(cycles_not_in_halt_k+idx0);
+            __m256d b1        = _mm256_loadu_pd(cycles_not_in_halt_k+idx4);
+            __m256d b2        = _mm256_loadu_pd(cycles_not_in_halt_k+idx8);
+            __m256d b3        = _mm256_loadu_pd(cycles_not_in_halt_k+idx12);
+            __m256d rat0      = _mm256_div_pd(b0,a0);
+            __m256d rat1      = _mm256_div_pd(b1,a1);
+            __m256d rat2      = _mm256_div_pd(b2,a2);
+            __m256d rat3      = _mm256_div_pd(b3,a3);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(retired_instructions_k+i);
+        __m256d b   = _mm256_loadu_pd(cycles_not_in_halt_k+i);
+        __m256d rat = _mm256_div_pd(b,a);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,cycles_not_in_halt_k+i);
+        __m256d rat    = _mm256_div_pd(b_tail,a_tail);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+  Abbreviation	"InstTotal"
+Name	"Total inst (M)"
+Expression	"(EventSets)*((retired_instructions:k)+(retired_instructions:u))/(1000000.0)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool total_mega_instr_avx( const double * __restrict__ event_sets,
+                              const double * __restrict__ retired_instructions_k,
+                              const double * __restrict__ retired_instructions_u,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = event_sets[i];
+            const double b = retired_instructions_k[i];
+            const double c = retired_instructions_u[i];
+            metric[i] = a*(b+c)*0.000001;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d C000001 = _mm256_set1_pd(0.000001);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(event_sets+idx0);
+            __m256d a1        = _mm256_loadu_pd(event_sets+idx4);
+            __m256d a2        = _mm256_loadu_pd(event_sets+idx8);
+            __m256d a3        = _mm256_loadu_pd(event_sets+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_instructions_k+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_instructions_k+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_instructions_k+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_instructions_k+idx12);
+            __m256d c0        = _mm256_loadu_pd(retired_instructions_u+idx0);
+            __m256d c1        = _mm256_loadu_pd(retired_instructions_u+idx4);
+            __m256d c2        = _mm256_loadu_pd(retired_instructions_u+idx8);
+            __m256d c3        = _mm256_loadu_pd(retired_instructions_u+idx12);
+            __m256d rat0      = _mm256_mul_pd(_mm256_mul_pd(a0,_mm256_add_pd(b0,c0)),C000001);
+            __m256d rat1      = _mm256_mul_pd(_mm256_mul_pd(a1,_mm256_add_pd(b1,c1)),C000001);
+            __m256d rat2      = _mm256_mul_pd(_mm256_mul_pd(a2,_mm256_add_pd(b2,c2)),C000001);
+            __m256d rat3      = _mm256_mul_pd(_mm256_mul_pd(a3,_mm256_add_pd(b3,c3)),C000001);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(event_sets+i);
+        __m256d b   = _mm256_loadu_pd(retired_instructions_k+i);
+        __m256d c   = _mm256_loadu_pd(retired_instructions_u+i);
+        __m256d rat = _mm256_mul_pd(_mm256_mul_pd(a,_mm256_add_pd(b,c)),C000001);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,event_sets+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,retired_instructions_u+i);
+        __m256d rat    = _mm256_mul_pd(_mm256_mul_pd(a_tail,_mm256_add_pd(b_tail,c_tail)),C000001);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UopTotal"
+Name	"Total uops (M)"
+Expression	"(EventSets)*((retired_macro_ops:k)+(retired_macro_ops:u))/(1000000.0)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool total_mega_uops_avx(  const double * __restrict__ event_sets,
+                              const double * __restrict__ retired_macro_ops_k,
+                              const double * __restrict__ retired_macro_ops_u,
+                              double * __restrict__ metric,
+                              const std::size_t size)
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%32ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (32ull - (metric_addr%32ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = event_sets[i];
+            const double b = retired_macro_ops_k[i];
+            const double c = retired_macro_ops_u[i];
+            metric[i] = a*(b+c)*0.000001;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 4ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m256d C000001 = _mm256_set1_pd(0.000001);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx4  = i+4ull;
+            std::size_t idx8 = i+8ull;
+            std::size_t idx12 = i+12ull;
+            __m256d a0        = _mm256_loadu_pd(event_sets+idx0);
+            __m256d a1        = _mm256_loadu_pd(event_sets+idx4);
+            __m256d a2        = _mm256_loadu_pd(event_sets+idx8);
+            __m256d a3        = _mm256_loadu_pd(event_sets+idx12);
+            __m256d b0        = _mm256_loadu_pd(retired_macro_ops_k+idx0);
+            __m256d b1        = _mm256_loadu_pd(retired_macro_ops_k+idx4);
+            __m256d b2        = _mm256_loadu_pd(retired_macro_ops_k+idx8);
+            __m256d b3        = _mm256_loadu_pd(retired_macro_ops_k+idx12);
+            __m256d c0        = _mm256_loadu_pd(retired_macro_ops_u+idx0);
+            __m256d c1        = _mm256_loadu_pd(retired_macro_ops_u+idx4);
+            __m256d c2        = _mm256_loadu_pd(retired_macro_ops_u+idx8);
+            __m256d c3        = _mm256_loadu_pd(retired_macro_ops_u+idx12);
+            __m256d rat0      = _mm256_mul_pd(_mm256_mul_pd(a0,_mm256_add_pd(b0,c0)),C000001);
+            __m256d rat1      = _mm256_mul_pd(_mm256_mul_pd(a1,_mm256_add_pd(b1,c1)),C000001);
+            __m256d rat2      = _mm256_mul_pd(_mm256_mul_pd(a2,_mm256_add_pd(b2,c2)),C000001);
+            __m256d rat3      = _mm256_mul_pd(_mm256_mul_pd(a3,_mm256_add_pd(b3,c3)),C000001);
+            _mm256_store_pd(metric+idx0,rat0);
+            _mm256_store_pd(metric+idx4,rat1);
+            _mm256_store_pd(metric+idx8,rat2);
+            _mm256_store_pd(metric+idx12,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m256d a   = _mm256_loadu_pd(event_sets+i);
+        __m256d b   = _mm256_loadu_pd(retired_macro_ops_k+i);
+        __m256d c   = _mm256_loadu_pd(retired_macro_ops_u+i);
+        __m256d rat = _mm256_mul_pd(_mm256_mul_pd(a,_mm256_add_pd(b,c)),C000001);
+        _mm256_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m256d a_tail = _mm256_maskz_loadu_pd(mask,event_sets+i);
+        __m256d b_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_k+i);
+        __m256d c_tail = _mm256_maskz_loadu_pd(mask,retired_macro_ops_u+i);
+        __m256d rat    = _mm256_mul_pd(_mm256_mul_pd(a_tail,_mm256_add_pd(b_tail,c_tail)),C000001);
+        _mm256_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+}
+
+}
+
+#endif /*__GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AVX_HPP__*/
