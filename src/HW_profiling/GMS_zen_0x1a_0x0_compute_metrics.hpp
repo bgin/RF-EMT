@@ -35,7 +35,7 @@ namespace file_info
      static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_BUILD_DATE[]    = __DATE__; 
      static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_BUILD_TIME[]    = __TIME__;
      static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_AUTHOR[]        = "Programmer: Bernard Gingold, beniekg@gmail.com";
-     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_SYNOPSIS[]      = "Zen family: 0x1a model: 0x0 core metrics SIMD-computated.";
+     static const char GMS_ZEN_0x1A_0x0_COMPUTE_METRICS_SYNOPSIS[]      = "Zen family: 0x1a model: 0x0 core metrics SIMD(AVX512F)-computed.";
 }
 
 namespace gms
@@ -2838,6 +2838,90 @@ bool total_mega_uops_avx512(  const double * __restrict__ event_sets,
         __m512d b_tail = _mm512_maskz_loadu_pd(mask,retired_macro_ops_k+i);
         __m512d c_tail = _mm512_maskz_loadu_pd(mask,retired_macro_ops_u+i);
         __m512d rat    = _mm512_mul_pd(_mm512_mul_pd(a_tail,_mm512_add_pd(b_tail,c_tail)),C000001);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+Abbreviation	"UserInstPct"
+Name	"User inst (%)"
+Expression	"((retired_instructions:u))*(100.0)/(((retired_instructions:u))+(retired_instructions:k))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool user_inst_avx512(const double * __restrict__ retired_instructions_u,
+                      const double * __restrict__ retired_instructions_k,
+                      double * __restrict__ metric,
+                      const std::size_t size)                     
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = retired_instructions_u[i];
+            const double b = retired_instructions_k[i];
+            metric[i] = a*100.0/(a+b);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v100 = _mm512_set1_pd(100.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(retired_instructions_u+idx0);
+            __m512d a1        = _mm512_loadu_pd(retired_instructions_u+idx8);
+            __m512d a2        = _mm512_loadu_pd(retired_instructions_u+idx16);
+            __m512d a3        = _mm512_loadu_pd(retired_instructions_u+idx24);
+            __m512d b0        = _mm512_loadu_pd(retired_instructions_k+idx0);
+            __m512d b1        = _mm512_loadu_pd(retired_instructions_k+idx8);
+            __m512d b2        = _mm512_loadu_pd(retired_instructions_k+idx16);
+            __m512d b3        = _mm512_loadu_pd(retired_instructions_k+idx24);
+            __m512d rat0      = _mm512_div_pd(_mm512_mul_pd(a0,v100),_mm512_add_pd(a0,b0));
+            __m512d rat1      = _mm512_div_pd(_mm512_mul_pd(a1,v100),_mm512_add_pd(a1,b1));
+            __m512d rat2      = _mm512_div_pd(_mm512_mul_pd(a2,v100),_mm512_add_pd(a2,b2));
+            __m512d rat3      = _mm512_div_pd(_mm512_mul_pd(a3,v100),_mm512_add_pd(a3,b3));
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(retired_instructions_u+i);
+        __m512d b   = _mm512_loadu_pd(retired_instructions_k+i);
+        __m512d rat = _mm512_div_pd(_mm512_mul_pd(a,v100),_mm512_add_pd(a,b));
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,retired_instructions_u+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,retired_instructions_k+i);
+        __m512d rat    = _mm512_div_pd(_mm512_mul_pd(a_tail,v100),_mm512_add_pd(a_tail,b_tail));
         _mm512_mask_storeu_pd(metric+i,mask,rat);
     }
     ret_status = true;
