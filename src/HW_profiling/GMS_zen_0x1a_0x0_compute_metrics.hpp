@@ -3264,6 +3264,97 @@ bool overall_utilization_avx512(const double * __restrict__ mperf,
     return (ret_status);
 }
 
+/*
+Abbreviation	"EffFreq"
+Name	"CPU effective (Mhz)"
+Expression	"((aperf)/(mperf))*(CpuMhz)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool effective_frequency_avx512(const double * __restrict__ mperf,
+                                const double * __restrict__ aperf,
+                                const double * __restrict__ cpu_mhz,
+                                double * __restrict__ metric,
+                                const std::size_t size)                     
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = mperf[i];
+            const double b = aperf[i];
+            const double c = cpu_mhz[i];
+            metric[i] = (b/a)*c;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(mperf+idx0);
+            __m512d a1        = _mm512_loadu_pd(mperf+idx8);
+            __m512d a2        = _mm512_loadu_pd(mperf+idx16);
+            __m512d a3        = _mm512_loadu_pd(mperf+idx24);
+            __m512d b0        = _mm512_loadu_pd(aperf+idx0);
+            __m512d b1        = _mm512_loadu_pd(aperf+idx8);
+            __m512d b2        = _mm512_loadu_pd(aperf+idx16);
+            __m512d b3        = _mm512_loadu_pd(aperf+idx24);
+            __m512d c0        = _mm512_loadu_pd(cpu_mhz+idx0);
+            __m512d c1        = _mm512_loadu_pd(cpu_mhz+idx8);
+            __m512d c2        = _mm512_loadu_pd(cpu_mhz+idx16);
+            __m512d c3        = _mm512_loadu_pd(cpu_mhz+idx24);
+            __m512d rat0      = _mm512_mul_pd(_mm512_div_pd(b0,a0),c0);
+            __m512d rat1      = _mm512_mul_pd(_mm512_div_pd(b1,a1),c1);
+            __m512d rat2      = _mm512_mul_pd(_mm512_div_pd(b2,a2),c2);
+            __m512d rat3      = _mm512_mul_pd(_mm512_div_pd(b3,a3),c3);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(mperf+i);
+        __m512d b   = _mm512_loadu_pd(aperf+i);
+        __m512d c   = _mm512_loadu_pd(cpu_mhz+i);
+        __m512d rat = _mm512_mul_pd(_mm512_div_pd(b,a),c);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,mperf+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,aperf+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,cpu_mhz+i);
+        __m512d rat    = _mm512_mul_pd(_mm512_div_pd(b_tail,a_tail),c_tail);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
 
 }
 
