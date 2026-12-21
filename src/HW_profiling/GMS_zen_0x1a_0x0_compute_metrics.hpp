@@ -3532,7 +3532,80 @@ Child	"McInstrPct"
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool total_microcode_inst_avx512(const double * __restrict__ event_sets, /*Any kind of hardware event(s)*/
+                                 const double * __restrict__ retired_microcoded_instructions,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)                     
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = event_sets[i];
+            const double b = retired_microcoded_instructions[i];
+            metric[i] =  a*b/1000000.0;
+        }
+    }
 
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000000 = _mm512_set1_pd(1000000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(event_sets+idx0);
+            __m512d a1        = _mm512_loadu_pd(event_sets+idx8);
+            __m512d a2        = _mm512_loadu_pd(event_sets+idx16);
+            __m512d a3        = _mm512_loadu_pd(event_sets+idx24);
+            __m512d b0        = _mm512_loadu_pd(retired_microcoded_instructions+idx0);
+            __m512d b1        = _mm512_loadu_pd(retired_microcoded_instructions+idx8);
+            __m512d b2        = _mm512_loadu_pd(retired_microcoded_instructions+idx16);
+            __m512d b3        = _mm512_loadu_pd(retired_microcoded_instructions+idx24);
+            __m512d rat0      = _mm512_div_pd(_mm512_mul_pd(a0,b0),v1000000);
+            __m512d rat1      = _mm512_div_pd(_mm512_mul_pd(a1,b1),v1000000);
+            __m512d rat2      = _mm512_div_pd(_mm512_mul_pd(a2,b2),v1000000);
+            __m512d rat3      = _mm512_div_pd(_mm512_mul_pd(a3,b3),v1000000);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(event_sets+i);
+        __m512d b   = _mm512_loadu_pd(retired_microcoded_instructions+i);
+        __m512d rat = _mm512_div_pd(_mm512_mul_pd(a,b),v1000000);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,event_sets+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,retired_microcoded_instructions+i);
+        __m512d rat    = _mm512_div_pd(_mm512_mul_pd(a_tail,b_tail),v1000000);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
 
 }
 
