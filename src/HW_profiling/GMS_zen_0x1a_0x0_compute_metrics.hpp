@@ -3607,6 +3607,100 @@ bool total_microcode_inst_avx512(const double * __restrict__ event_sets, /*Any k
     return (ret_status);
 }
 
+/*
+Abbreviation	"McInstrPct"
+Name	"... % of all inst"
+Expression	"(100.0)*(McInstrTotal)/(InstTotal)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool microcode_inst_ratio_avx512(const double * __restrict__ total_microcode_inst /*the metric computed by the function: total_microcode_inst_avx512*/,
+                                 const double * __restrict__ inst_total,
+                                 double * __restrict__ metric,
+                                 const std::size_t size)                     
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = total_microcode_inst[i];
+            const double b = inst_total[i];
+            metric[i] =  100.0*a/b;
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v100 = _mm512_set1_pd(100.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0        = _mm512_loadu_pd(total_microcode_inst+idx0);
+            __m512d a1        = _mm512_loadu_pd(total_microcode_inst+idx8);
+            __m512d a2        = _mm512_loadu_pd(total_microcode_inst+idx16);
+            __m512d a3        = _mm512_loadu_pd(total_microcode_inst+idx24);
+            __m512d b0        = _mm512_loadu_pd(inst_total+idx0);
+            __m512d b1        = _mm512_loadu_pd(inst_total+idx8);
+            __m512d b2        = _mm512_loadu_pd(inst_total+idx16);
+            __m512d b3        = _mm512_loadu_pd(inst_total+idx24);
+            __m512d rat0      = _mm512_div_pd(_mm512_mul_pd(v100,a0),b0);
+            __m512d rat1      = _mm512_div_pd(_mm512_mul_pd(v100,a1),b1);
+            __m512d rat2      = _mm512_div_pd(_mm512_mul_pd(v100,a2),b2);
+            __m512d rat3      = _mm512_div_pd(_mm512_mul_pd(v100,a3),b3);
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+            _mm512_store_pd(metric+idx16,rat2);
+            _mm512_store_pd(metric+idx24,rat3);    
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a   = _mm512_loadu_pd(total_microcode_inst+i);
+        __m512d b   = _mm512_loadu_pd(inst_total+i);
+        __m512d rat = _mm512_div_pd(_mm512_mul_pd(v100,a),b);
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,total_microcode_inst+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,inst_total+i);
+        __m512d rat    = _mm512_div_pd(_mm512_mul_pd(v100,a_tail),b_tail);
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
+
+/*
+ Abbreviation	"GuestUserIpc"
+Name	"Guest user IPC"
+Expression	"(retired_instructions:uG)/(cycles_not_in_halt:uG)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+
 }
 
 }
