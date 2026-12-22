@@ -5791,6 +5791,17 @@ bool branches_retired_near_return_avx512(const double * __restrict__ retired_nea
     return (ret_status);
 }
 
+/*
+Abbreviation	"BrExMispredNearRet"
+Name	"... ... mispred"
+Expression	"((retired_near_return_branch_instructions_mispredicted)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
+
+
 }
 
 }
