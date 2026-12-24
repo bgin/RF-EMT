@@ -9750,6 +9750,127 @@ Child	""
 Unit	""
 Type	"df"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+bool io_local_write_bw_avx512(const double * __restrict__ io_local_write0, 
+                              const double * __restrict__ io_local_write1,
+                              const double * __restrict__ io_local_write2,
+                              const double * __restrict__ io_local_write3,
+                              const double * __restrict__ io_local_write4,
+                              const double * __restrict__ io_local_write5,
+                              const double * __restrict__ io_local_write6,
+                              const double * __restrict__ io_local_write7,
+                              const double * __restrict__ tsc_cpu_mhz_ratio, /* metric: tsc/cpu_mhz*/
+                              double * __restrict__ metric,
+                              const std::size_t size)                     
+{
+    bool ret_status = false;
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = io_local_write0[i];
+            const double b = io_local_write1[i];
+            const double c = io_local_write2[i];
+            const double d = io_local_write3[i];
+            const double e = io_local_write4[i];
+            const double f = io_local_write5[i];
+            const double g = io_local_write6[i];
+            const double h = io_local_write7[i];
+            const double x = tsc_cpu_mhz_ratio[i];
+            const double tmp = a+b+c+d+e+f+g+h;
+            metric[i] = (tmp*64.0)/(x*1000.0);
+        }
+    }
+
+    constexpr std::size_t UNROLL_FACTOR = 2ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    const __m512d v64   = _mm512_set1_pd(64.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i <= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            __m512d a0        = _mm512_loadu_pd(io_local_write0+idx0);
+            __m512d a1        = _mm512_loadu_pd(io_local_write0+idx8);
+            __m512d b0        = _mm512_loadu_pd(io_local_write1+idx0);
+            __m512d b1        = _mm512_loadu_pd(io_local_write1+idx8);
+            __m512d c0        = _mm512_loadu_pd(io_local_write2+idx0);
+            __m512d c1        = _mm512_loadu_pd(io_local_write2+idx8);
+            __m512d d0        = _mm512_loadu_pd(io_local_write3+idx0);
+            __m512d d1        = _mm512_loadu_pd(io_local_write3+idx8);
+            const __m512d a_d0= _mm512_add_pd(a0,_mm512_add_pd(b0,_mm512_add_pd(c0,d0)));
+            const __m512d a_d1= _mm512_add_pd(a1,_mm512_add_pd(b1,_mm512_add_pd(c1,d1)));
+            __m512d e0        = _mm512_loadu_pd(io_local_write4+idx0);
+            __m512d e1        = _mm512_loadu_pd(io_local_write4+idx8);
+            __m512d f0        = _mm512_loadu_pd(io_local_write5+idx0);
+            __m512d f1        = _mm512_loadu_pd(io_local_write5+idx8);
+            __m512d x0        = _mm512_loadu_pd(tsc_cpu_mhz_ratio+idx0);
+            __m512d x1        = _mm512_loadu_pd(tsc_cpu_mhz_ratio+idx8);
+            __m512d g0        = _mm512_loadu_pd(io_local_write6+idx0);
+            __m512d g1        = _mm512_loadu_pd(io_local_write6+idx8);
+            __m512d h0        = _mm512_loadu_pd(io_local_write7+idx0);
+            __m512d h1        = _mm512_loadu_pd(io_local_write7+idx8);
+            const __m512d e_h0= _mm512_add_pd(e0,_mm512_add_pd(f0,_mm512_add_pd(g0,h0)));
+            const __m512d e_h1= _mm512_add_pd(e1,_mm512_add_pd(f1,_mm512_add_pd(g1,h1)));
+            const __m512d tmp0= _mm512_add_pd(a_d0,e_h0);
+            const __m512d tmp1= _mm512_add_pd(a_d1,e_h1);
+            __m512d rat0      = _mm512_div_pd(_mm512_mul_pd(tmp0,v64),_mm512_mul_pd(x0,v1000));
+            __m512d rat1      = _mm512_div_pd(_mm512_mul_pd(tmp1,v64),_mm512_mul_pd(x1,v1000));
+            _mm512_store_pd(metric+idx0,rat0);
+            _mm512_store_pd(metric+idx8,rat1);
+               
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a0        = _mm512_loadu_pd(io_local_write0+i);
+        __m512d b0        = _mm512_loadu_pd(io_local_write1+i);
+        __m512d c0        = _mm512_loadu_pd(io_local_write2+i);
+        __m512d d0        = _mm512_loadu_pd(io_local_write3+i);
+        const __m512d a_d0= _mm512_add_pd(a0,_mm512_add_pd(b0,_mm512_add_pd(c0,d0)));
+        __m512d e0        = _mm512_loadu_pd(io_local_write4+i);
+        __m512d f0        = _mm512_loadu_pd(io_local_write5+i);
+        __m512d x0        = _mm512_loadu_pd(tsc_cpu_mhz_ratio+i);
+        __m512d g0        = _mm512_loadu_pd(io_local_write6+i);
+        __m512d h0        = _mm512_loadu_pd(io_local_write7+i);
+        const __m512d e_h0= _mm512_add_pd(e0,_mm512_add_pd(f0,_mm512_add_pd(g0,h0)));
+        const __m512d tmp0= _mm512_add_pd(a_d0,e_h0);
+        __m512d rat = _mm512_div_pd(_mm512_mul_pd(tmp0,v64),_mm512_mul_pd(x0,v1000));
+        _mm512_storeu_pd(metric+i,rat);
+    }
+
+    if(i < size)
+    {
+         std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write0+i);
+        __m512d b0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write1+i);
+        __m512d c0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write2+i);
+        __m512d d0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write3+i);
+        const __m512d a_d0_tail= _mm512_add_pd(a0_tail,_mm512_add_pd(b0_tail,_mm512_add_pd(c0_tail,d0_tail)));
+        __m512d e0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write4+i);
+        __m512d f0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write5+i);
+        __m512d x0_tail        = _mm512_maskz_loadu_pd(mask,tsc_cpu_mhz_ratio+i);
+        __m512d g0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write6+i);
+        __m512d h0_tail        = _mm512_maskz_loadu_pd(mask,io_local_write7+i);
+        const __m512d e_h0_tail= _mm512_add_pd(e0_tail,_mm512_add_pd(f0_tail,_mm512_add_pd(g0_tail,h0_tail)));
+        const __m512d tmp0     = _mm512_add_pd(a_d0_tail,e_h0_tail);
+        __m512d rat            = _mm512_div_pd(_mm512_mul_pd(tmp0,v64),_mm512_mul_pd(x0_tail,v1000));
+        _mm512_mask_storeu_pd(metric+i,mask,rat);
+    }
+    ret_status = true;
+    return (ret_status);
+}
 
 }
 
