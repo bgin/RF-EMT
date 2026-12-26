@@ -2656,6 +2656,94 @@ Child	"BrExNotTaknMispred"
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+void branches_retired_not_taken_avx512( const double * __restrict__ ex_ret_brn,
+                                        const double * __restrict__ ex_ret_brn_tkn,           
+                                        const double * __restrict__ os_user_inst,
+                                        double * __restrict__ metric,
+                                        const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = ex_ret_brn[i];
+            const double b = ex_ret_brn_tkn[i];
+            const double c = os_user_inst[i];
+            metric[i] = ((a-b)*1000.0)/c;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(ex_ret_brn+idx0);
+            __m512d a1 = _mm512_loadu_pd(ex_ret_brn+idx8);
+            __m512d a2 = _mm512_loadu_pd(ex_ret_brn+idx16);
+            __m512d a3 = _mm512_loadu_pd(ex_ret_brn+idx24);
+            __m512d b0 = _mm512_loadu_pd(ex_ret_brn_tkn+idx0);
+            __m512d b1 = _mm512_loadu_pd(ex_ret_brn_tkn+idx8);
+            __m512d b2 = _mm512_loadu_pd(ex_ret_brn_tkn+idx16);
+            __m512d b3 = _mm512_loadu_pd(ex_ret_brn_tkn+idx24);
+            __m512d c0 = _mm512_loadu_pd(os_user_inst+idx0);
+            __m512d c1 = _mm512_loadu_pd(os_user_inst+idx8);
+            __m512d c2 = _mm512_loadu_pd(os_user_inst+idx16);
+            __m512d c3 = _mm512_loadu_pd(os_user_inst+idx24);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a0,b0),v1000),c0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a1,b1),v1000),c1);
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a2,b2),v1000),c2);
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a3,b3),v1000),c3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(ex_ret_brn+i);
+        __m512d b = _mm512_loadu_pd(ex_ret_brn_tkn+i);
+        __m512d c = _mm512_loadu_pd(os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a,b),v1000),c);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,ex_ret_brn+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,ex_ret_brn_tkn+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(a_tail,b_tail),v1000),c_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+Abbreviation	"BrExNotTaknMispred"
+Name	"... ... mispred"
+Expression	"((NonPrintingBp0RetBrNotTakMispd)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 }
 
