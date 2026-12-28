@@ -4073,7 +4073,30 @@ Child	"L1ItlbHit,L1ItlbMiss"
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+void L1I_ITLB_req_avx512(const double * __restrict__ bp_l1_tlb_miss_l2_tlb_hit,
+                         const double * __restrict__ l1_itlb_miss_l2_itlb_miss,
+                         const double * __restrict__ ic_instr_fetch_itlb_hit,
+                         const double * __restrict__ os_user_inst,
+                         double * __restrict__ metric,
+                         const std::size_t size)             
+{   
+    L1I_fetch_reqs_32B_avx512(bp_l1_tlb_miss_l2_tlb_hit,
+                              l1_itlb_miss_l2_itlb_miss,
+                              ic_instr_fetch_itlb_hit,
+                              os_user_inst,metric,size);
+}
 
+/*
+Abbreviation	"L1ItlbHit"
+Name	"...  Hit"
+Expression	"((ic_instr_fetch_itlb_hit)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 }
 
