@@ -3888,7 +3888,110 @@ Child	""
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+void InstrCache_hits_32B_avx512(const double * __restrict__ bp_l1_tlb_miss_l2_tlb_hit,
+                                const double * __restrict__ l1_itlb_miss_l2_itlb_miss,
+                                const double * __restrict__ ic_instr_fetch_itlb_hit,
+                                const double * __restrict__ ic_fill,
+                                const double * __restrict__ os_user_inst,
+                                double * __restrict__ metric,
+                                const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = bp_l1_tlb_miss_l2_tlb_hit[i];
+            const double b = l1_itlb_miss_l2_itlb_miss[i];
+            const double c = ic_instr_fetch_itlb_hit[i];
+            const double d = ic_fill[i];
+            const double e = os_user_inst[i];
+            metric[i] = (a+b+c-d)*1000.0/e;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(bp_l1_tlb_miss_l2_tlb_hit+idx0);
+            __m512d a1 = _mm512_loadu_pd(bp_l1_tlb_miss_l2_tlb_hit+idx8);
+            __m512d a2 = _mm512_loadu_pd(bp_l1_tlb_miss_l2_tlb_hit+idx16);
+            __m512d a3 = _mm512_loadu_pd(bp_l1_tlb_miss_l2_tlb_hit+idx24);
+            __m512d b0 = _mm512_loadu_pd(l1_itlb_miss_l2_itlb_miss+idx0);
+            __m512d b1 = _mm512_loadu_pd(l1_itlb_miss_l2_itlb_miss+idx8);
+            __m512d b2 = _mm512_loadu_pd(l1_itlb_miss_l2_itlb_miss+idx16);
+            __m512d b3 = _mm512_loadu_pd(l1_itlb_miss_l2_itlb_miss+idx24);
+            __m512d c0 = _mm512_loadu_pd(ic_instr_fetch_itlb_hit+idx0);
+            __m512d c1 = _mm512_loadu_pd(ic_instr_fetch_itlb_hit+idx8);
+            __m512d c2 = _mm512_loadu_pd(ic_instr_fetch_itlb_hit+idx16);
+            __m512d c3 = _mm512_loadu_pd(ic_instr_fetch_itlb_hit+idx24);
+            __m512d d0 = _mm512_loadu_pd(ic_fill+idx0);
+            __m512d d1 = _mm512_loadu_pd(ic_fill+idx8);
+            __m512d d2 = _mm512_loadu_pd(ic_fill+idx16);
+            __m512d d3 = _mm512_loadu_pd(ic_fill+idx24);
+            __m512d e0 = _mm512_loadu_pd(os_user_inst+idx0);
+            __m512d e1 = _mm512_loadu_pd(os_user_inst+idx8);
+            __m512d e2 = _mm512_loadu_pd(os_user_inst+idx16);
+            __m512d e3 = _mm512_loadu_pd(os_user_inst+idx24);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a0,_mm512_add_pd(b0,c0)),d0),v1000),e0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a1,_mm512_add_pd(b1,c1)),d1),v1000),e1);
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a2,_mm512_add_pd(b2,c2)),d2),v1000),e2);
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a3,_mm512_add_pd(b3,c3)),d3),v1000),e3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
 
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(bp_l1_tlb_miss_l2_tlb_hit+i);
+        __m512d b = _mm512_loadu_pd(l1_itlb_miss_l2_itlb_miss+i);
+        __m512d c = _mm512_loadu_pd(ic_instr_fetch_itlb_hit+i);
+        __m512d d = _mm512_loadu_pd(ic_fill+i);
+        __m512d e = _mm512_loadu_pd(os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a,_mm512_add_pd(b,c)),d),v1000),e);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,bp_l1_tlb_miss_l2_tlb_hit+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,l1_itlb_miss_l2_itlb_miss+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,ic_instr_fetch_itlb_hit+i);
+        __m512d d_tail = _mm512_maskz_loadu_pd(mask,ic_fill+i);
+        __m512d e_tail = _mm512_maskz_loadu_pd(mask,os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_sub_pd(_mm512_add_pd(a_tail,_mm512_add_pd(b_tail,c_tail)),d_tail),v1000),e_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+Abbreviation	"IcMiss64B"
+Name	".. miss (64B)"
+Expression	"((ic_fill)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 }
 
