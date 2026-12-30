@@ -8705,6 +8705,17 @@ void DC_fill_new_loc_cache_far_avx512(const double * __restrict__ ls_any_fills_f
     }
 }
 
+
+/*
+n AMD's Load-Store (ls) unit, ls_dmnd_fills_from_sys counts L1 data cache misses that were satisfied by a demand fill from various parts of the system:
+• local_l2: Fills satisfied by the core's local L2 cache.
+• local_ccx: Fills satisfied by the L3 cache (or another core's L2) within the same Core Complex (CCX).
+• near_far_cache_near: Fills from another CCX's cache on the same NUMA node / socket (near cache).
+• dram_io_near: Fills from local DRAM or IO attached to the same socket/node.
+• near_far_cache_far: Fills from a cache on a remote socket / NUMA node (far cache).
+• dram_io_far: Fills from remote DRAM or IO on another socket/node.
+• alt_mem: Fills from alternative memory types (such as CXL or persistent memory, if present
+*/
 /*
 Abbreviation	"DcFillsLocalDem"
 Name	".. .... demand"
@@ -8714,6 +8725,121 @@ Child	"DcFillsLocalDemL2,DcFillsLocalDemOtherCache,DcFillsLocalDemExtCache,DcFil
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+void DC_fill_local_L1D_demand_avx512(const double * __restrict__ ls_dmnd_fills_from_sys_local_l2,
+                            const double * __restrict__ ls_dmnd_fills_from_sys_local_ccx,
+                            const double * __restrict__ ls_dmnd_fills_from_sys_near_far_cache_near,
+                            const double * __restrict__ ls_dmnd_fills_from_sys_dram_io_near,
+                            const double * __restrict__ os_user_inst,
+                            double * __restrict__ metric,
+                            const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = ls_dmnd_fills_from_sys_local_l2[i];
+            const double b = ls_dmnd_fills_from_sys_local_ccx[i];
+            const double c = ls_dmnd_fills_from_sys_near_far_cache_near[i];
+            const double d = ls_dmnd_fills_from_sys_dram_io_near[i];
+            const double e = os_user_inst[i];
+            metric[i] = ((a+b+c+d)*1000.0)/e;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_l2+idx0);
+            __m512d a1 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_l2+idx8);
+            __m512d a2 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_l2+idx16);
+            __m512d a3 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_l2+idx24);
+            __m512d b0 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_ccx+idx0);
+            __m512d b1 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_ccx+idx8);
+            __m512d b2 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_ccx+idx16);
+            __m512d b3 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_ccx+idx24);
+            __m512d c0 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_near_far_cache_near+idx0);
+            __m512d c1 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_near_far_cache_near+idx8);
+            __m512d c2 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_near_far_cache_near+idx16);
+            __m512d c3 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_near_far_cache_near+idx24);
+            __m512d d0 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_dram_io_near+idx0);
+            __m512d d1 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_dram_io_near+idx8);
+            __m512d d2 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_dram_io_near+idx16);
+            __m512d d3 = _mm512_loadu_pd(ls_dmnd_fills_from_sys_dram_io_near+idx24);
+            __m512d trm0 = _mm512_add_pd(_mm512_add_pd(a0,b0),_mm512_add_pd(c0,d0));
+            __m512d e0 = _mm512_loadu_pd(os_user_inst+idx0);
+            __m512d trm1 = _mm512_add_pd(_mm512_add_pd(a1,b1),_mm512_add_pd(c1,d1));
+            __m512d e1 = _mm512_loadu_pd(os_user_inst+idx8);
+            __m512d trm2 = _mm512_add_pd(_mm512_add_pd(a2,b2),_mm512_add_pd(c2,d2));
+            __m512d e2 = _mm512_loadu_pd(os_user_inst+idx16);
+            __m512d trm3 = _mm512_add_pd(_mm512_add_pd(a3,b3),_mm512_add_pd(c3,d3));
+            __m512d e3 = _mm512_loadu_pd(os_user_inst+idx24);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(trm0,v1000),e0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(trm1,v1000),e1);
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(trm2,v1000),e2);
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(trm3,v1000),e3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_l2+i);
+        __m512d b = _mm512_loadu_pd(ls_dmnd_fills_from_sys_local_ccx+i);
+        __m512d c = _mm512_loadu_pd(ls_dmnd_fills_from_sys_near_far_cache_near+i);
+        __m512d d = _mm512_loadu_pd(ls_dmnd_fills_from_sys_dram_io_near+i);
+        __m512d e = _mm512_loadu_pd(os_user_inst+i);
+        __m512d trm = _mm512_add_pd(_mm512_add_pd(a,b),_mm512_add_pd(c,d));
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(trm,v1000),e);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,ls_dmnd_fills_from_sys_local_l2+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,ls_dmnd_fills_from_sys_local_ccx+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,ls_dmnd_fills_from_sys_near_far_cache_near+i);
+        __m512d d_tail = _mm512_maskz_loadu_pd(mask,ls_dmnd_fills_from_sys_dram_io_near+i);
+        __m512d e_tail = _mm512_maskz_loadu_pd(mask,os_user_inst+i);
+        __m512d trm = _mm512_add_pd(_mm512_add_pd(a_tail,b_tail),_mm512_add_pd(c_tail,d_tail));
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(trm,v1000),e_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+
+Abbreviation	"DcFillsLocalDemL2"
+Name	".. .... ...... L2"
+Expression	"((ls_dmnd_fills_from_sys.local_l2)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+
+*/
+
+
+
 
 }
 
