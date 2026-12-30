@@ -7494,11 +7494,190 @@ Child	""
 Unit	""
 Type	"core"
 */
+/* Store-to-Load Interlock due to soft-prefetches*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+void soft_prefetch_stli_other_avx512(const double * __restrict__ ls_bad_status2_stli_other,
+                                    const double * __restrict__ os_user_inst,
+                                    double * __restrict__ metric,
+                                    const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = ls_bad_status2_stli_other[i];
+            const double b = os_user_inst[i];
+            metric[i] = (a*1000.0)/b;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(ls_bad_status2_stli_other+idx0);
+            __m512d a1 = _mm512_loadu_pd(ls_bad_status2_stli_other+idx8);
+            __m512d a2 = _mm512_loadu_pd(ls_bad_status2_stli_other+idx16);
+            __m512d a3 = _mm512_loadu_pd(ls_bad_status2_stli_other+idx24);
+            __m512d b0 = _mm512_loadu_pd(os_user_inst+idx0);
+            __m512d b1 = _mm512_loadu_pd(os_user_inst+idx8);
+            __m512d b2 = _mm512_loadu_pd(os_user_inst+idx16);
+            __m512d b3 = _mm512_loadu_pd(os_user_inst+idx24);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(a0,v1000),b0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(a1,v1000),b1);
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(a2,v1000),b2);
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(a3,v1000),b3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
 
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(ls_bad_status2_stli_other+i);
+        __m512d b = _mm512_loadu_pd(os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(a,v1000),b);
+        _mm512_store_pd(metric+i,ratio);
+    }
 
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,ls_bad_status2_stli_other+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(a_tail,v1000),b_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
 
+/*
+Abbreviation	"MabAlloc"
+Name	"MAB Alloc"
+Expression	"(((ls_mab_alloc.ls_mab_allocation.hardware_prefetcher_allocations)+(ls_mab_alloc.ls_mab_allocation.load_store_allocations))*(1000.0))/(OsUserInst)"
+Description	""
+Child	"MabAllocDemand,MabAllocHwPf"
+Unit	""
+Type	"core"
+*/
 
+/*
 
+Core Functions
+
+• Tracks In-Flight Requests. When a load, store, or prefetch instruction misses the L1 data cache, 
+  the processor allocates an MAB entry containing the target memory address and request metadata so it can match incoming data back to the waiting instruction.
+• Enables Non-Blocking Caches. By storing multiple pending misses simultaneously, the CPU can continue executing independent instructions 
+  out-of-order rather than stalling completely on a single memory fetch.
+• Merges Duplicate Misses. If subsequent instructions request data within the same cache line already registered in an active MAB entry, 
+  the hardware merges them into the existing entry instead of issuing redundant memory bus requests.
+• Temporarily Holds Fetched Data. Once the requested cache line arrives from L2, L3, or RAM, the MAB buffers the line until it can be written into 
+  the L1 cache and forwarded to the execution units
+*/
+
+__ATTR_ALWAYS_INLINE__
+static inline 
+void MAB_allocations_avx512(const double * __restrict__ ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations,
+                            const double * __restrict__ ls_mab_alloc_ls_mab_allocation_load_store_allocations,
+                            const double * __restrict__ os_user_inst,
+                            double * __restrict__ metric,
+                            const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations[i];
+            const double b = ls_mab_alloc_ls_mab_allocation_load_store_allocations[i];
+            const double c = os_user_inst[i];
+            metric[i] = (a+b)*1000.0/c;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx0);
+            __m512d a1 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx8);
+            __m512d a2 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx16);
+            __m512d a3 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx24);
+            __m512d b0 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx0);
+            __m512d b1 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx8);
+            __m512d b2 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx16);
+            __m512d b3 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx24);
+            __m512d c0 = _mm512_loadu_pd(os_user_inst+idx0);
+            __m512d c1 = _mm512_loadu_pd(os_user_inst+idx8);
+            __m512d c2 = _mm512_loadu_pd(os_user_inst+idx16);
+            __m512d c3 = _mm512_loadu_pd(os_user_inst+idx24);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a0,b0),v1000),c0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a1,b1),v1000),c1);
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a2,b2),v1000),c2);
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a3,b3),v1000),c3);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+i);
+        __m512d b = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+i);
+        __m512d c = _mm512_loadu_pd(os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a,b),v1000),c);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,ls_mab_alloc_ls_mab_allocation_load_store_allocations+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,os_user_inst+i);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_add_pd(a_tail,b_tail),v1000),c_tail);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+Abbreviation	"MabAllocDemand"
+Name	"... demand"
+Expression	"((ls_mab_alloc.ls_mab_allocation.load_store_allocations)*(1000.0))/(OsUserInst)"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 
 }
