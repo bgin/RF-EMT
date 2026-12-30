@@ -7925,6 +7925,105 @@ Child	""
 Unit	""
 Type	"core"
 */
+__ATTR_ALWAYS_INLINE__
+static inline 
+void avg_MAB_latency_ns_avx512(const double * __restrict__ ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations,
+                               const double * __restrict__ ls_mab_alloc_ls_mab_allocation_load_store_allocations,
+                               const double * __restrict__ ls_alloc_mab_count,
+                               const double * __restrict__ aperf,
+                               const double * __restrict__ mperf,
+                               const double * __restrict__ cpu_mhz,
+                               double * __restrict__ metric,
+                               const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations[i];
+            const double b = ls_mab_alloc_ls_mab_allocation_load_store_allocations[i];
+            const double c = ls_alloc_mab_count[i];
+            const double d = aperf[i];
+            const double e = mperf[i];
+            const double f = cpu_mhz[i];
+            const double den = (d/e)*f;
+            metric[i] = c/(a+b)*1000.0/den;
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 2ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            __m512d a0 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx0);
+            __m512d a1 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+idx8);
+            __m512d b0 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx0);
+            __m512d b1 = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+idx8);
+            __m512d c0 = _mm512_loadu_pd(ls_alloc_mab_count+idx0);
+            __m512d c1 = _mm512_loadu_pd(ls_alloc_mab_count+idx8);
+            __m512d d0 = _mm512_loadu_pd(aperf+idx0);
+            __m512d d1 = _mm512_loadu_pd(aperf+idx8);
+            __m512d e0 = _mm512_loadu_pd(mperf+idx0);
+            __m512d e1 = _mm512_loadu_pd(mperf+idx8);
+            __m512d f0 = _mm512_loadu_pd(cpu_mhz+idx0);
+            __m512d f1 = _mm512_loadu_pd(cpu_mhz+idx8);
+            __m512d den0   = _mm512_mul_pd(_mm512_div_pd(d0,e0),f0);
+            __m512d den1   = _mm512_mul_pd(_mm512_div_pd(d1,e1),f1);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(_mm512_div_pd(c0,_mm512_add_pd(a0,b0)),v1000),den0);
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(_mm512_div_pd(c1,_mm512_add_pd(a1,b1)),v1000),den1);
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+i);
+        __m512d b = _mm512_loadu_pd(ls_mab_alloc_ls_mab_allocation_load_store_allocations+i);
+        __m512d c = _mm512_loadu_pd(ls_alloc_mab_count+i);
+        __m512d d = _mm512_loadu_pd(aperf+i);
+        __m512d e = _mm512_loadu_pd(mperf+i);
+        __m512d f = _mm512_loadu_pd(cpu_mhz+i);
+        __m512d den   = _mm512_mul_pd(_mm512_div_pd(d,e),f);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_div_pd(c,_mm512_add_pd(a,b)),v1000),den);
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,ls_mab_alloc_ls_mab_allocation_hardware_prefetcher_allocations+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,ls_mab_alloc_ls_mab_allocation_load_store_allocations+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,ls_alloc_mab_count+i);
+        __m512d d_tail = _mm512_loadu_pd(aperf+i);
+        __m512d e_tail = _mm512_loadu_pd(mperf+i);
+        __m512d f_tail = _mm512_loadu_pd(cpu_mhz+i);
+        __m512d den   = _mm512_mul_pd(_mm512_div_pd(d_tail,e_tail),f_tail);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(_mm512_div_pd(c_tail,_mm512_add_pd(a_tail,b_tail)),v1000),den);
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+Abbreviation	"MabBusyTime"
+Name	"Ave MAB busy time %"
+Expression	"((ls_alloc_mab_count)*(100.0)/(aperf))"
+Description	""
+Child	""
+Unit	""
+Type	"core"
+*/
 
 }
 
