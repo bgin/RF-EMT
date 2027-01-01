@@ -12096,10 +12096,65 @@ Expression	"((64)*(df_cs0_umc0_req_read))/((ElapsedTimeinUsMem)*(1000))"
 Description	""
 Child	""
 Unit	""
+----------------------------------------------------------------------------
+Abbreviation	"MemCh-BRdBwGbs"
+Name	"Mem Ch-B RdBw (GB/s)"
+Expression	"((64)*(df_cs1_umc1_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+---------------------------------------------------------------------------
+Abbreviation	"MemCh-CRdBwGbs"
+Name	"Mem Ch-C RdBw (GB/s)"
+Expression	"((64)*(df_cs3_umc3_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+----------------------------------------------------------------------------
+bbreviation	"MemCh-DRdBwGbs"
+Name	"Mem Ch-D RdBw (GB/s)"
+Expression	"((64)*(df_cs2_umc2_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+----------------------------------------------------------------------------
+Abbreviation	"MemCh-ERdBwGbs"
+Name	"Mem Ch-E RdBw (GB/s)"
+Expression	"((64)*(df_cs6_umc6_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-FRdBwGbs"
+Name	"Mem Ch-F RdBw (GB/s)"
+Expression	"((64)*(df_cs7_umc7_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+------------------------------------------------------------------------------
+Abbreviation	"MemCh-GRdBwGbs"
+Name	"Mem Ch-G RdBw (GB/s)"
+Expression	"((64)*(df_cs5_umc5_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-------------------------------------------------------------------------------
+Abbreviation	"MemCh-HRdBwGbs"
+Name	"Mem Ch-H RdBw (GB/s)"
+Expression	"((64)*(df_cs4_umc4_req_read))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+*/
+
+/*
+    Generic function for calculation the single memory channel read bandwidth (GB/s)
+    Instead of X-placeholder pass the result of concrete memory-channel, i.e. for channel 0
+    df_cs0_umc0_req_read, ...etc
 */
 __ATTR_ALWAYS_INLINE__
 static inline 
-void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read,
+void Mem_chan_X_Rd_Bw_avx512(   const double * __restrict__ df_csX_umcX_req_read, /* X -- stands for the Memory channel [0,1,2,3,4,5,6,7]*/
                                 const double * __restrict__ tsc,
                                 const double * __restrict__ cpu_mhz,
                                 double * __restrict__ metric,
@@ -12113,7 +12168,7 @@ void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read
         std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
         for(; i < peel_limit; ++i)
         {   
-            const double a = df_cs0_umc0_req_read[i];
+            const double a = df_csX_umcX_req_read[i];
             const double b = tsc[i];
             const double c = cpu_mhz[i];
             const double elapsed_time = b/c;
@@ -12134,10 +12189,10 @@ void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read
             std::size_t idx8  = i+8ull;
             std::size_t idx16 = i+16ull;
             std::size_t idx24 = i+24ull;
-            __m512d a0 = _mm512_loadu_pd(df_cs0_umc0_req_read+idx0);
-            __m512d a1 = _mm512_loadu_pd(df_cs0_umc0_req_read+idx8);
-            __m512d a2 = _mm512_loadu_pd(df_cs0_umc0_req_read+idx16);
-            __m512d a3 = _mm512_loadu_pd(df_cs0_umc0_req_read+idx24);
+            __m512d a0 = _mm512_loadu_pd(df_csX_umcX_req_read+idx0);
+            __m512d a1 = _mm512_loadu_pd(df_csX_umcX_req_read+idx8);
+            __m512d a2 = _mm512_loadu_pd(df_csX_umcX_req_read+idx16);
+            __m512d a3 = _mm512_loadu_pd(df_csX_umcX_req_read+idx24);
             __m512d b0 = _mm512_loadu_pd(tsc+idx0);
             __m512d b1 = _mm512_loadu_pd(tsc+idx8);
             __m512d b2 = _mm512_loadu_pd(tsc+idx16);
@@ -12163,7 +12218,7 @@ void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read
 
     for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
     {
-        __m512d a = _mm512_loadu_pd(df_cs0_umc0_req_read+i);
+        __m512d a = _mm512_loadu_pd(df_csX_umcX_req_read+i);
         __m512d b = _mm512_loadu_pd(tsc+i);
         __m512d c = _mm512_loadu_pd(cpu_mhz+i);
         __m512d et= _mm512_div_pd(b,c);
@@ -12175,7 +12230,7 @@ void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read
     {
         std::size_t remaining = size - i;
         __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
-        __m512d a_tail = _mm512_maskz_loadu_pd(mask,df_cs0_umc0_req_read+i);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,df_csX_umcX_req_read+i);
         __m512d b_tail = _mm512_maskz_loadu_pd(mask,tsc+i);
         __m512d c_tail = _mm512_maskz_loadu_pd(mask,cpu_mhz+i);
         __m512d et     = _mm512_div_pd(b_tail,c_tail);
@@ -12185,8 +12240,190 @@ void Mem_chan_A_rd_bw_avx512(   const double * __restrict__ df_cs0_umc0_req_read
 }
 
 /*
-
+Abbreviation	"MemCh-AWrBwGbs"
+Name	"Mem Ch-A WrBw (GB/s)"
+Expression	"((64)*(df_cs0_umc0_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-BWrBwGbs"
+Name	"Mem Ch-B WrBw (GB/s)"
+Expression	"((64)*(df_cs1_umc1_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-CWrBwGbs"
+Name	"Mem Ch-C WrBw (GB/s)"
+Expression	"((64)*(df_cs3_umc3_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-DWrBwGbs"
+Name	"Mem Ch-D WrBw (GB/s)"
+Expression	"((64)*(df_cs2_umc2_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-EWrBwGbs"
+Name	"Mem Ch-E WrBw (GB/s)"
+Expression	"((64)*(df_cs6_umc6_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-----------------------------------------------------------------------------
+Abbreviation	"MemCh-FWrBwGbs"
+Name	"Mem Ch-F WrBw (GB/s)"
+Expression	"((64)*(df_cs7_umc7_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+------------------------------------------------------------------------------
+Abbreviation	"MemCh-GWrBwGbs"
+Name	"Mem Ch-G WrBw (GB/s)"
+Expression	"((64)*(df_cs5_umc5_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+------------------------------------------------------------------------------
+Abbreviation	"MemCh-HWrBwGbs"
+Name	"Mem Ch-H WrBw (GB/s)"
+Expression	"((64)*(df_cs4_umc4_req_write))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+-------------------------------------------------------------------------------
 */
+
+/*
+    Generic function for calculation the single memory channel write bandwidth (GB/s)
+    Instead of X-placeholder pass the result of concrete memory-channel, i.e. for channel 0
+    df_cs0_umc0_req_write, ...etc
+*/
+__ATTR_ALWAYS_INLINE__
+static inline 
+void Mem_chan_X_Wr_Bw_avx512(   const double * __restrict__ df_csX_umcX_req_write,
+                                const double * __restrict__ tsc,
+                                const double * __restrict__ cpu_mhz,
+                                double * __restrict__ metric,
+                                const std::size_t size)             
+{   
+    std::size_t i = 0ull;
+    std::size_t metric_addr = reinterpret_cast<std::size_t>(metric);
+    if(metric_addr%64ull != 0ull && size > 0ull)
+    {
+        std::size_t alignment_offset = (64ull - (metric_addr%64ull))/sizeof(double);
+        std::size_t peel_limit = (alignment_offset < size) ? alignment_offset : size;
+        for(; i < peel_limit; ++i)
+        {   
+            const double a = df_csX_umcX_req_write[i];
+            const double b = tsc[i];
+            const double c = cpu_mhz[i];
+            const double elapsed_time = b/c;
+            metric[i] = (64.0*a)/(elapsed_time*1000.0);
+        }
+    }
+    constexpr std::size_t UNROLL_FACTOR = 4ull;
+    constexpr std::size_t ELEMENTS_PER_REG = 8ull;
+    constexpr std::size_t LOOP_STRIDE = UNROLL_FACTOR * ELEMENTS_PER_REG;
+    const __m512d v1000 = _mm512_set1_pd(1000.0);
+    const __m512d v64   = _mm512_set1_pd(64.0);
+    if(size >= i + LOOP_STRIDE)
+    {
+        std::size_t main_limit = size - LOOP_STRIDE;
+        for(; i<= main_limit; i += LOOP_STRIDE)
+        {
+            std::size_t idx0  = i+0ull;
+            std::size_t idx8  = i+8ull;
+            std::size_t idx16 = i+16ull;
+            std::size_t idx24 = i+24ull;
+            __m512d a0 = _mm512_loadu_pd(df_csX_umcX_req_write+idx0);
+            __m512d a1 = _mm512_loadu_pd(df_csX_umcX_req_write+idx8);
+            __m512d a2 = _mm512_loadu_pd(df_csX_umcX_req_write+idx16);
+            __m512d a3 = _mm512_loadu_pd(df_csX_umcX_req_write+idx24);
+            __m512d b0 = _mm512_loadu_pd(tsc+idx0);
+            __m512d b1 = _mm512_loadu_pd(tsc+idx8);
+            __m512d b2 = _mm512_loadu_pd(tsc+idx16);
+            __m512d b3 = _mm512_loadu_pd(tsc+idx24);
+            __m512d c0 = _mm512_loadu_pd(cpu_mhz+idx0);
+            __m512d et0= _mm512_div_pd(b0,c0);
+            __m512d c1 = _mm512_loadu_pd(cpu_mhz+idx8);
+            __m512d et1= _mm512_div_pd(b1,c1);
+            __m512d c2 = _mm512_loadu_pd(cpu_mhz+idx16);
+            __m512d et2= _mm512_div_pd(b2,c2);
+            __m512d c3 = _mm512_loadu_pd(cpu_mhz+idx24);
+            __m512d et3= _mm512_div_pd(b3,c3);
+            __m512d ratio0 = _mm512_div_pd(_mm512_mul_pd(a0,v64),_mm512_mul_pd(et0,v1000));
+            __m512d ratio1 = _mm512_div_pd(_mm512_mul_pd(a1,v64),_mm512_mul_pd(et1,v1000));
+            __m512d ratio2 = _mm512_div_pd(_mm512_mul_pd(a2,v64),_mm512_mul_pd(et2,v1000));
+            __m512d ratio3 = _mm512_div_pd(_mm512_mul_pd(a3,v64),_mm512_mul_pd(et3,v1000));
+            _mm512_store_pd(metric+idx0,ratio0);
+            _mm512_store_pd(metric+idx8,ratio1);
+            _mm512_store_pd(metric+idx16,ratio2);
+            _mm512_store_pd(metric+idx24,ratio3);
+        }
+    }
+
+    for(; i + ELEMENTS_PER_REG <= size; i += ELEMENTS_PER_REG)
+    {
+        __m512d a = _mm512_loadu_pd(df_csX_umcX_req_write+i);
+        __m512d b = _mm512_loadu_pd(tsc+i);
+        __m512d c = _mm512_loadu_pd(cpu_mhz+i);
+        __m512d et= _mm512_div_pd(b,c);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(a,v64),_mm512_mul_pd(et,v1000));
+        _mm512_store_pd(metric+i,ratio);
+    }
+
+    if(i < size)
+    {
+        std::size_t remaining = size - i;
+        __mmask8 mask = (__mmask8)((1U << remaining) - 1U);
+        __m512d a_tail = _mm512_maskz_loadu_pd(mask,df_csX_umcX_req_write+i);
+        __m512d b_tail = _mm512_maskz_loadu_pd(mask,tsc+i);
+        __m512d c_tail = _mm512_maskz_loadu_pd(mask,cpu_mhz+i);
+        __m512d et     = _mm512_div_pd(b_tail,c_tail);
+        __m512d ratio = _mm512_div_pd(_mm512_mul_pd(a_tail,v64),_mm512_mul_pd(et,v1000));
+        _mm512_mask_store_pd(metric+i,mask,ratio);
+    }
+}
+
+/*
+It is the hardware interface inside AMD's Data Fabric (Infinity Fabric) responsible for handling inter-socket (CPU-to-CPU) or die-to-die cache-coherent communication.
+
+Key Details
+
+• CAKE (Coherent AMD Processor Interconnect): The sub-block within the Data Fabric that manages cache coherency and serializes/deserializes packets sent 
+   over external xGMI (External Global Memory Interconnect) links.
+• 0 (Instance Index): Multi-socket EPYC systems use multiple xGMI links (typically 3 or 4 per socket) to connect processors. 
+  cake0 refers specifically to the first CAKE controller/link (0, 1, 2, 3).
+• cake_tx_dat_cake0: Counts the number of 32-byte data beats transmitted (tx_dat) outbound across xGMI Link 0 to another socket.
+
+This metric measures outbound cross-socket bandwidth (in GB/s) across xGMI Link 0, which is primarily used to diagnose NUMA bottlenecks, memory-locality issues, and inter-socket saturation on dual-socket AMD EPYC systems.
+
+Primary Use Cases
+
+• Detecting NUMA Imbalance (Remote Memory Access): When a thread running on Socket 0 reads or writes data stored in RAM attached to Socket 1, 
+  that traffic must cross the xGMI interconnect. High values on this metric indicate poor memory locality—meaning your workload is frequently accessing remote memory instead of local DRAM.
+• Identifying xGMI Link Saturation: On Zen 3 EPYC (Milan), each xGMI-2 link runs up to 18 GT/s (16 bits wide), 
+  giving a theoretical max of 36 GB/s per link (and ~21–27 GB/s sustained after protocol overhead). Comparing your measured cake0 throughput against that ceiling tells you if cross-socket communication is bottlenecking application scaling.
+• Checking Interconnect Load Balancing: Dual-socket EPYC systems typically use 3 or 4 xGMI links (cake0 through cake3) in parallel. 
+  Comparing cake0 against cake1, cake2, and cake3 helps verify that traffic is balanced evenly across all physical links or if a specific link is degraded/misconfigured in BIOS.
+• Optimizing Thread & Memory Pinning: Systems engineers monitor this metric while tuning numactl, taskset, or OpenMP/MPI process placement. 
+  A successful NUMA optimization will cause cake_tx_dat_cake* traffic to drop sharply as data stays local to each socket.
+• Profiling Cache Coherency Traffic (False Sharing): Even if memory is allocated locally, 
+   heavy cross-socket cache-line invalidations or shared-data reads between cores on different sockets generate data beats over CAKE/xGMI
+
+Abbreviation	"xGMI0BWGBs"
+Name	"xGMI0 BW (GB/s)"
+Expression	"((cake_tx_dat_cake0)*(32))/((ElapsedTimeinUsMem)*(1000))"
+Description	""
+Child	""
+Unit	""
+*/
+
 
 }
 
