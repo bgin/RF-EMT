@@ -51,21 +51,58 @@
 #define X87_RETIRED_MMX_FP_INSTR     0x4301cb
 #define IR_PERF_L1                   0x4300C0
 #define DC_ACCESS                    0x430129
-#define DC_ACCESS2                   0x430229
-#define DC_ACCESS3                   0x430429
-#define IRP_PERF_L1_2                0x4300C0
-#define OP_CACHE_MISS                0x20043048F
-#define OP_CACHE_ACCESS              0x20043078F
-#define IC_HIT                       0x10043078E
-#define IC_MISS                      0x431060
-
-
-
-
-
-
-
-
+#define DC_ACCESS2                             0x430229
+#define DC_ACCESS3                             0x430429
+#define IRP_PERF_L1_2                          0x4300C0
+#define OP_CACHE_MISS                          0x20043048F
+#define OP_CACHE_ACCESS                        0x20043078F
+#define IC_HIT                                 0x10043078E
+#define IC_MISS                                0x431060
+#define DC_FILLS_FROM_SAME_CCX                 0x430244
+#define DC_FILLS_FROM_EXT_CACHE_LOC            0x430444
+#define DC_FILLS_FROM_LOCAL_MEMORY             0x430844
+#define ALL_DC_FILLS1                          0x435F44
+#define DC_FILLS_FROM_LOCAL_L2                 0x430144
+#define DC_FILLS_FROM_EXT_CACHE_REM            0x431044
+#define DC_FILLS_FROM_REMOTE_MEMORY            0x434044
+#define ALL_DC_FILLS2                          0x435F44
+#define DEMAND_DC_FILLS_FROM_SAME_CCX          0x430243
+#define DEMAND_DC_FILLS_FROM_EXT_CACHE_LOCAL   0x430443
+#define DEMAND_DC_FILLS_FROM_LOCAL_MEMORY      0x430843
+#define ALL_DEMAND_FILLS1                      0x435F43
+#define SWPF_DC_FILLS_FROM_DRAM_OR_IO_REM_NODE 0x434059
+#define SWPF_DC_FILLS_FROM_CACHE_OTHER_CCX_REM_NODE 0x431059
+#define SWPF_DC_FILLS_FROM_DRAM_OR_IO_LOC_NODE 0x430859
+#define SWPF_DC_FILLS_FROM_CACHE_OTHER_CCX_LOC_NODE  0x430459
+#define SWPF_DC_FILLS_FROM_L3_OR_OTHER_L2_SAME_CCX   0x430259
+#define SWPF_DC_FILLS_FROM_LOCAL_L2            0x430159
+#define HWPF_DC_FILLS_FROM_DRAM_OR_IO_REM_NODE 0x43405a
+#define HWPF_DC_FILLS_FROM_CACHE_ANOTHER_CCX_REM_NODE 0x43105a
+#define HWPF_DC_FILLS_FROM_DRAM_OR_IO_LOCAL_NODE  0x43085a
+#define HWPF_DC_FILLS_FROM_CACHE_ANOTHER_CCX_LOC_NODE 0x43045a
+#define HWPF_DC_FILLS_FROM_L3_OR_ANOTHER_L2_SAME_CCX  0x43025a
+#define HWPF_DC_FILLS_FROM_LOCAL_L2                   0x43015a
+#define L2_ACCESS_WITHOUT_PF                          0x43F160
+#define L2_PF_HIT_IN_L2                               0x431F70
+#define L2_PF_MISS_L2_HIT_IN_L3                       0x431F71
+#define L2_PF_MISS_L2_L3                              0x431F72
+#define L2_ACCESS_FROM_IC_MISS                        0x431060
+#define L2_ACCESS_FROM_DC_MISS                        0x43E060
+#define L2_MISS_IC                                    0x430164
+#define L2_MISS_DC                                    0x430864
+#define L2_HIT_IC                                     0x430664
+#define L2_HIT_DC                                     0x43F064
+#define L2_HIT_WITHOUT_PF                             0x43F664
+#define L2_MISS_DC_CACHE                              0x430864
+#define L2_PF_MISS_L2_HIT_IN_L3_CACHE                 0x431F71
+#define L2_PF_MISS_L2_L3_CACHE                        0x431F72
+#define IC_CACHE_MISS                                 0x431060
+#define L2_ACCESS_FROM_DC_MISS_CACHE                  0x43E060
+#define L2_MISS_IC_CACHE                              0x430164
+#define L1_ITLB_MISS_L2_TLB_HIT                       0x430084
+#define L1_ITLB_MISS_L2TLB_MISS                       0x430F85
+#define L1_DTLB_MISS                                  0x43FF45
+#define L2_DTLB_MISS                                  0x43F045 
 
 
 
